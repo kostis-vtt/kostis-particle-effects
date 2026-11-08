@@ -21,6 +21,20 @@ The module got its own repository at version 1.3.0; the entries before it are su
   tool. Each line stops movement, sight and light, or both; start from a ring round its body or its outline and cut
   away the rest. The active GM keeps real walls along them as the particle moves, turns and grows. Sight and light are
   stopped like terrain walls: you see into a ring, and the particle's own light gets out, but not through it.
+- Every map tool works with the mouse alone and explains itself: a guide at the bottom of the screen lists what each
+  click, drag and right-click does, with buttons for everything (Finish, Close, Cancel, Centre, Choose…) and the
+  snap switch; hovering a tool in the controls shows the same. Walls can be drawn point by point (no Ctrl-chaining).
+- See it before you click: the place and cast tools show the particle under the pointer, at its size.
+- Snapping: collision points, outline points, a particle's centre and drawn walls jump to nearby wall ends, door edges
+  and grid points (Shift, or the guide's switch, for the opposite).
+- One window: the studio, Scene particles and Effect walls are views of one window (same place and size, switched at
+  its top, each keeping what you were doing), with a Help panel and the History. One button in the controls.
+- Drag from the studio onto the map: particles are placed where they land, emitters attach to the token they land on,
+  effects are cast at the token (or spot) they land on, wall styles go onto the wall they land on and the walls
+  joined to it.
+- dnd5e: using an item plays its effect (from its owner's token at the targets, or on the area it placed); each item
+  chooses its effect in its sheet, by default the one with its name. A world setting turns it off.
+- The manager's list has a box on each row to pick several with the mouse alone.
 - The manager's editor has tabs for each part of a particle: Look, Shape (a bigger drawing area, the centre), Collision,
   Seen (drawing order, opacity, who sees it), Control (who moves and changes it, its side), Token, Auras & emitters,
   Motion, Lifetime. The studio's particle editor has the same parts.

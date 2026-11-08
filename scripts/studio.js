@@ -18,9 +18,11 @@ import {MAX_LAYERS, normalizeLayer, normalizeWallPreset} from "./wall-presets.js
 import {wallEditorContext} from "./wall-ui.js";
 import {wallThumbnail} from "./wall-render.js";
 import {WALL_SHAPES, WallShapeTool} from "./wall-tools.js";
+import {dragData} from "./drop.js";
 import {Walls} from "./walls-api.js";
 import {MoldControls, outlineToolsContext} from "./outline-editor.js";
-import {ChoiceGuard, closeForMapWork, rememberPosition, savePosition, savedPosition} from "./window-ui.js";
+import {ChoiceGuard, VIEW_ACTIONS, WINDOW_KEY, closeForMapWork, discardOtherViews, help, registerView, rememberPosition, savePosition, savedPosition,
+  viewsContext} from "./window-ui.js";
 
 const {ApplicationV2, HandlebarsApplicationMixin, DialogV2} = foundry.applications.api;
 
@@ -65,6 +67,7 @@ export class ParticleStudio extends HandlebarsApplicationMixin(ApplicationV2) {
     window: {title: `${MODULE_TITLE}: Studio`, icon: "fa-solid fa-wand-sparkles", resizable: true},
     position: {width: 1000, height: 700},
     actions: {
+      ...VIEW_ACTIONS,
       switchTab: ParticleStudio.#onTab,
       pickCategory: ParticleStudio.#onCategory,
       selectItem: ParticleStudio.#onSelect,
@@ -116,11 +119,11 @@ export class ParticleStudio extends HandlebarsApplicationMixin(ApplicationV2) {
     main: {template: `modules/${MODULE_ID}/templates/studio.hbs`, scrollable: [".kpe-grid", ".kpe-editor-scroll"]}
   };
 
-  static open({tab}={}) {
-    this.#instance ??= new this({position: savedPosition(this.DEFAULT_OPTIONS.id)});
+  static open({tab, position}={}) {
+    this.#instance ??= new this({position: position ?? savedPosition(WINDOW_KEY)});
     if ( tab ) this.#instance.#tab = tab;
-    this.#instance.render({force: true});
-    this.#instance.bringToFront?.();
+    // (A view kept while another was shown is closed: it takes its place as it is drawn)
+    this.#instance.render({force: true, ...(position ? {position} : {})});
     return this.#instance;
   }
 
@@ -227,6 +230,10 @@ export class ParticleStudio extends HandlebarsApplicationMixin(ApplicationV2) {
       count: all.filter(x => (key === "mine" ? !x.builtin : (tab === "emitters" ? (x.builtin && ((key === "bursts") === !!x.oneShot)) : (x.builtin && x.category === key)))).length
     }));
     return {
+      view: "library", views: viewsContext("library"), helpOpen: help.open,
+      dragHint: {particles: "drag it onto the map to place it there", emitters: "drag it onto a token to attach it, or onto the map",
+        effects: "drag it onto a token to cast it at that token (from your selected one), or onto the map",
+        walls: "drag it onto a wall: it goes on that wall and every wall joined to it"}[tab],
       tab, tabs: [
         {key: "particles", label: "Particles", icon: "fa-solid fa-circle-nodes", active: tab === "particles"},
         {key: "emitters", label: "Emitters", icon: "fa-solid fa-fire-flame-curved", active: tab === "emitters"},
@@ -330,6 +337,7 @@ export class ParticleStudio extends HandlebarsApplicationMixin(ApplicationV2) {
     await super._onFirstRender(context, options);
     this.element.addEventListener("input", event => this.#onInput(event));
     this.element.addEventListener("change", event => this.#onChange(event));
+    this.element.addEventListener("dragstart", event => this.#onDragStart(event));
     this.#choices.watch(this.element);
     // A motion shaped by hand and saved as a template becomes the effect's motion
     const onSetting = setting => {
@@ -350,21 +358,28 @@ export class ParticleStudio extends HandlebarsApplicationMixin(ApplicationV2) {
   /** @override */
   setPosition(position) {
     const out = super.setPosition(position);
-    rememberPosition(this);
+    rememberPosition(this, WINDOW_KEY);
     return out;
   }
 
   /** @override */
   _onClose(options) {
     super._onClose(options);
-    savePosition(this);
+    savePosition(this, WINDOW_KEY);
     for ( const [name, id] of this.#settingHooks ) Hooks.off(name, id);
     this.#settingHooks = [];
     this.#mold.destroy();
     this.#collision.destroy();
     this.#preview.destroy();
     // Closed for map work: the same studio (with its unsaved edits) opens again
-    if ( !options?.mapWork ) ParticleStudio.#instance = null;
+    if ( options?.mapWork ) return;
+    this.discard();
+    discardOtherViews(this);
+  }
+
+  /** The window was closed for good: let go of this studio and its unsaved edits. */
+  discard() {
+    if ( ParticleStudio.#instance === this ) ParticleStudio.#instance = null;
   }
 
   #showPreview() {
@@ -374,6 +389,18 @@ export class ParticleStudio extends HandlebarsApplicationMixin(ApplicationV2) {
     else if ( this.#tab === "emitters" ) this.#preview.showEmitter(item, emitterParticle(item));
     else if ( this.#tab === "walls" ) this.#preview.showWall(item);
     else this.#preview.showParticle(Library.get("particles", item.particle) ?? Library.get("particles", "builtin-spark"));
+  }
+
+  /** A card is dragged (onto the map: it is used there; the one open goes as it is, unsaved changes included). */
+  #onDragStart(event) {
+    const card = event.target?.closest?.(".kpe-card[data-id]");
+    if ( !card || !event.dataTransfer ) return;
+    const tab = this.#tab;
+    const id = card.dataset.id;
+    const open = this.#draft[tab];
+    const draft = open && (open.id === id) && this.#dirty[tab] ? open : null;
+    event.dataTransfer.setData("text/plain", JSON.stringify(dragData(tab, id, draft)));
+    event.dataTransfer.effectAllowed = "copy";
   }
 
   /** Read a form control into the draft. */
@@ -721,3 +748,5 @@ export class ParticleStudio extends HandlebarsApplicationMixin(ApplicationV2) {
     await this.api.cast(effect);
   }
 }
+
+registerView("library", ParticleStudio);

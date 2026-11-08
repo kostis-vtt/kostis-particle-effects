@@ -1,0 +1,44 @@
+{{!-- How each view of the Particle Effects window works. Context: view --}}
+{{#if (eq view "library")}}
+<h4>The studio</h4>
+<ul>
+  <li><strong>Pick</strong> a particle, emitter, effect or wall style from the cards (the tabs at the top switch between them, the list on the left between their kinds). Its settings open on the right, with a live preview.</li>
+  <li><strong>Drag a card onto the map</strong> to use it right away (the window stays open):
+    a particle is placed where you drop it; an emitter is attached to the token you drop it on (or placed there, if it lands on no token);
+    an effect is cast from your selected token at the token you drop it on (or at that spot, for effects that appear on a spot);
+    a wall style goes onto the wall you drop it on and every wall joined to it (a whole room), or onto the walls you selected.</li>
+  <li><strong>Place on map</strong>, <strong>Cast</strong> and <strong>Place emitter</strong> switch to a map tool instead (the window closes; open it again from the controls, it is as you left it). The tool's guide at the bottom of the screen says what each click does and has buttons for everything.</li>
+  <li><strong>Change</strong> anything with the sliders, colours and lists. A particle's settings are in parts: Look, Shape (its outline, drawn by hand on the preview), Collision (lines nothing passes through), Seen (in front of or behind tokens, who sees it) and Token (size, light).</li>
+  <li><strong>Save</strong> keeps your changes (on a built-in, for this world; <strong>Reset</strong> brings back the original). <strong>Save as mine</strong> makes a copy. Unsaved changes are still used when you place or drag the item.</li>
+  <li><strong>Undo</strong> takes back the latest step; <strong>History</strong> lists them all.</li>
+</ul>
+{{/if}}
+{{#if (eq view "scene")}}
+<h4>Scene particles</h4>
+<ul>
+  <li><strong>Pick</strong> particles in the list (or on the map: selecting there selects here too). Tick the box on a row to add it to the selection, or use <strong>All</strong> and <strong>None</strong>; a change then applies to every one picked.</li>
+  <li>The <strong>tabs</strong> hold everything about them:
+    <strong>Look</strong> (kind, colours, sliders; shown on the map at once, for you, until you press <strong>Apply</strong>),
+    <strong>Shape</strong> (drag its outline's points on the big preview, start from a shape, centre it on its shape),
+    <strong>Collision</strong> (lines nothing passes through, drawn on the big preview; they apply at once),
+    <strong>Seen</strong> (behind or in front of tokens, elevation, opacity, who sees it),
+    <strong>Control</strong> (who moves and changes it, its side), <strong>Token</strong> (name, size, light),
+    <strong>Auras &amp; emitters</strong>, <strong>Motion</strong> (its animator path) and <strong>Lifetime</strong>.</li>
+  <li>On the map, the <strong>Mold</strong> and <strong>Collision</strong> tools of the Kostis's Flying Paths controls do the same right where a particle stands, with a guide at the bottom of the screen.</li>
+  <li>The buttons under its name select it on the map, show it, duplicate, hide or delete it. Double-clicking a particle on the map opens it here.</li>
+  <li>Every change is one step: <strong>Undo</strong> takes back the latest, <strong>History</strong> lists them all.</li>
+</ul>
+{{/if}}
+{{#if (eq view "walls")}}
+<h4>Effect walls</h4>
+<ul>
+  <li>An effect wall is an animated effect (fire, chains, runes…) drawn along <strong>Foundry walls</strong> of any kind: walls, doors, windows, invisible walls. The walls keep doing what walls do; an open door leaves a gap in the effect.</li>
+  <li><strong>New ones</strong>: pick an effect at the top, then
+    <strong>Draw walls</strong> (with Foundry's wall tool, point by point, as a rectangle, a circle or freehand: the tool's guide at the bottom of the screen explains each),
+    or select walls on the Walls layer and press <strong>On selected walls</strong>.
+    You can also drag a wall style from the studio onto a wall, use the effect buttons in Foundry's Walls controls, or pick an effect in a wall's own settings (double-click a wall).</li>
+  <li><strong>Pick</strong> an effect in the list to change it: changes show on the map for you until you press <strong>Apply</strong>. The buttons under its name select its walls on the map, start it over, hide it from players, or remove it (with or without its walls).</li>
+  <li>Along an animator path (with Kostis's Actual Animator), an effect can follow a token as a trail instead.</li>
+  <li>Every change is one step: <strong>Undo</strong> takes back the latest, <strong>History</strong> lists them all.</li>
+</ul>
+{{/if}}

@@ -237,6 +237,8 @@ export class CollisionControls {
 
   /** Put the lines over a preview element (after every render), or take them away (null). */
   attach(preview) {
+    // (A redraw mid-line keeps the line being drawn)
+    const drawing = this.editor?.drawing ?? null;
     this.editor?.destroy();
     this.editor = this.active && preview ? new CollisionEditor(preview, {
       get: this.get, set: this.set, outline: () => this.preset()?.outline ?? null, selected: this.selected,
@@ -246,12 +248,18 @@ export class CollisionControls {
       },
       changed: () => this.refresh?.()
     }) : null;
-    if ( this.editor && this.#drawNext ) this.editor.startDrawing();
+    // (Taken first: starting the line redraws the app's buttons, which attaches again)
+    const drawNext = this.#drawNext;
     this.#drawNext = false;
+    if ( this.editor && drawNext ) this.editor.startDrawing();
+    else if ( this.editor && drawing ) {
+      this.editor.drawing = drawing;
+      this.editor.render();
+    }
   }
 
   get drawing() {
-    return !!this.editor?.drawing;
+    return !!this.editor?.drawing || this.#drawNext;
   }
 
   /** What the shared collision tools (templates/collision-tools.hbs) show. */
@@ -280,9 +288,9 @@ export class CollisionControls {
         this.active = !this.active;
         return true;
       case "colDraw":
+        // (The app redraws for the click: the new editor starts the line)
         this.active = true;
-        if ( this.editor ) this.editor.startDrawing();
-        else this.#drawNext = true;
+        this.#drawNext = true;
         return true;
       case "colFinish":
         this.editor?.finishDrawing(target?.dataset?.closed === "1");

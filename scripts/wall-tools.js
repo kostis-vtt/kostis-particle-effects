@@ -8,6 +8,7 @@ import {Library} from "./library.js";
 import {Walls} from "./walls-api.js";
 import {sceneWalls, wallsOf} from "./effect-walls.js";
 import {simplifyPath} from "./wall-geometry.js";
+import {drawSnapMark, snapOption, snapPoint} from "./snap.js";
 
 const {DialogV2} = foundry.applications.api;
 const hub = () => game.modules.get(HUB_ID)?.api;
@@ -133,6 +134,11 @@ export function addWallControls(controls) {
   walls.tools.kpeWallPaint = {
     name: "kpeWallPaint", order: 20, title: "KPE.Tools.WallPaint", icon: "fa-solid fa-fire-flame-curved",
     toggle: true, active: !!WallPainter.armed,
+    toolclip: {heading: "KPE.Tools.WallPaint", items: [
+      {paragraph: "While this is on, the walls you draw with Foundry's wall tool (any kind: walls, doors, windows, invisible walls) get the effect you pick when you turn it on."},
+      {heading: "Walls drawn end to end", content: "share one effect that flows round their corners (Ctrl-click chains them; for the mouse alone, use Draw walls with an effect, point by point, in the Kostis's Flying Paths controls)"},
+      {heading: "Turn it off", content: "click it again"}
+    ]},
     onChange: async (_event, active) => {
       if ( !active ) {
         WallPainter.disarm();
@@ -152,6 +158,10 @@ export function addWallControls(controls) {
   };
   walls.tools.kpeWallApply = {
     name: "kpeWallApply", order: 21, title: "KPE.Tools.WallApply", icon: "fa-solid fa-wand-magic-sparkles", button: true,
+    toolclip: {heading: "KPE.Tools.WallApply", items: [
+      {paragraph: "Select walls first (the select tool: drag a box round them, or Shift-click), then click this and pick an effect. Walls joined end to end share it; an open door leaves a gap."},
+      {heading: "Or", content: "drag a wall style from the studio onto a wall"}
+    ]},
     onChange: async () => {
       const docs = selectedWalls();
       if ( !docs.length ) return ui.notifications.warn("KPE.Warn.SelectWalls", {localize: true});
@@ -161,6 +171,7 @@ export function addWallControls(controls) {
   };
   walls.tools.kpeWallUnapply = {
     name: "kpeWallUnapply", order: 22, title: "KPE.Tools.WallUnapply", icon: "fa-solid fa-eraser", button: true,
+    toolclip: {heading: "KPE.Tools.WallUnapply", items: [{paragraph: "Select walls first, then click this: they stay walls, without the effect (Ctrl+Z puts it back)."}]},
     onChange: async () => {
       const docs = selectedWalls();
       if ( !docs.length ) return ui.notifications.warn("KPE.Warn.SelectWalls", {localize: true});
@@ -169,6 +180,7 @@ export function addWallControls(controls) {
   };
   walls.tools.kpeWallManager = {
     name: "kpeWallManager", order: 23, title: "KPE.Tools.Walls", icon: "fa-solid fa-road-barrier", button: true,
+    toolclip: {heading: "KPE.Tools.Walls", items: [{paragraph: "Opens the Effect walls view: every effect wall on this scene, to draw new ones, change them or remove them."}]},
     onChange: () => game.modules.get(MODULE_ID).api.openWalls()
   };
 }
@@ -220,6 +232,7 @@ export function addWallConfigField(app, element) {
 
 export const WALL_SHAPES = {
   walls: {label: "Foundry's wall tool", icon: "fa-solid fa-block-brick"},
+  points: {label: "Point by point", icon: "fa-solid fa-share-nodes"},
   rect: {label: "Rectangle", icon: "fa-regular fa-square"},
   ellipse: {label: "Circle / ellipse", icon: "fa-regular fa-circle"},
   freehand: {label: "Freehand", icon: "fa-solid fa-signature"}
@@ -261,14 +274,21 @@ export function shapePath(shape, a, b, {stroke=[], grid=100}={}) {
   return {points, closed: true};
 }
 
-/** Draw new walls with an effect: drag on the map (a rectangle, a circle, or freehand). */
+/** Draw new walls with an effect: drag a rectangle, a circle or freehand, or click them point by point. */
 export class WallShapeTool {
   static #options = {preset: null, shape: "rect"};
 
   /** Started with its options from a window (else picking the tool in the controls asks for them). */
   static #primed = false;
 
+  /** A shape being dragged: {from, to, stroke}. */
   static #drag = null;
+
+  /** Walls being clicked point by point: {points: [{x, y}], hover}. */
+  static #points = null;
+
+  /** Where the pointer is (snapped), before anything is drawn. */
+  static #hover = null;
 
   static #graphics = null;
 
@@ -287,13 +307,14 @@ export class WallShapeTool {
       return true;
     }
     this.#options = {preset, shape: shape in WALL_SHAPES ? shape : "rect"};
+    this.#points = null;
     this.#primed = true;
     hub()?.activateTool("kpeWallShape");
     // (Already the active tool: nothing switches, so it isn't primed for long)
     setTimeout(() => {
       this.#primed = false;
     }, 500);
-    ui.notifications.info(game.i18n.format("KPE.Info.WallShape", {name: preset.name}));
+    hub()?.guide?.refresh();
     return true;
   }
 
@@ -301,7 +322,10 @@ export class WallShapeTool {
     return {
       activate: () => this.#activate(),
       deactivate: () => this.#cancel(),
-      rightClick: () => this.#choose(),
+      move: (event, p) => this.#move(event, p),
+      click: (event, p) => this.#click(event, p),
+      doubleClick: () => this.finish(false),
+      rightClick: () => (this.#points ? this.finish(false) : this.#choose()),
       dragStart: (event, p) => this.#dragStart(event, p),
       dragMove: (event, p) => this.#dragMove(event, p),
       dragDrop: (event, p) => this.#dragDrop(event, p),
@@ -309,7 +333,39 @@ export class WallShapeTool {
     };
   }
 
-  /** Picked in the controls: asks which effect and shape the first time (afterwards right-click asks again). */
+  /** The tool's guide: what each click does, and buttons for everything. */
+  static help() {
+    const shape = this.#options.shape;
+    const name = this.#options.preset?.name;
+    const pts = this.#points?.points.length ?? 0;
+    const lines = shape === "points" ? [
+      {how: "Click", what: "adds a wall's end (each click draws the next wall from the last)"},
+      {how: "Click the first point", what: "closes the walls into a room"},
+      {how: "Double-click or right-click", what: "finishes the walls here"}
+    ] : [
+      {how: "Drag", what: shape === "freehand" ? "draws the walls along your stroke (end near the start to close them)"
+        : (shape === "ellipse" ? "draws a circle or an ellipse of walls in that box" : "draws a room of walls from corner to corner")}
+    ];
+    lines.push({how: "Right-click (not drawing)", what: "choose another effect or shape"},
+      {how: "Snapping", what: "ends jump to nearby wall ends, door edges and grid points (Shift: the opposite)"},
+      {how: "The new walls", what: "stop what the effect stops; change their kind on the Walls layer (double-click a wall)"},
+      {how: "Undo", what: "each shape is one step (Ctrl+Z, or the History button)"});
+    const actions = this.#points ? [
+      {label: "Finish here", icon: "fa-solid fa-check", primary: true, disabled: pts < 2, run: () => this.finish(false)},
+      {label: "Close into a room", icon: "fa-solid fa-circle-notch", disabled: pts < 3, run: () => this.finish(true)},
+      {label: "Cancel", icon: "fa-solid fa-xmark", run: () => this.#cancel()}
+    ] : [
+      {label: "Choose effect and shape", icon: "fa-solid fa-sliders", primary: !name, run: () => this.#choose()}
+    ];
+    return {
+      title: "Draw walls with an effect", icon: "fa-solid fa-draw-polygon",
+      intro: "Real Foundry walls, drawn with an animated effect on them.",
+      status: name ? `${name} · ${WALL_SHAPES[shape]?.label ?? shape}${pts ? ` · ${pts} point${pts === 1 ? "" : "s"}` : ""}` : "Choose an effect first",
+      lines, actions, options: [snapOption()]
+    };
+  }
+
+  /** Picked in the controls: asks which effect and shape the first time (the guide's button asks again). */
   static async #activate() {
     if ( this.#primed ) {
       this.#primed = false;
@@ -327,14 +383,15 @@ export class WallShapeTool {
     const preset = choice ? Library.get("walls", choice.preset) : null;
     if ( !preset ) return false;
     this.#options = {preset, shape: choice.shape in WALL_SHAPES ? choice.shape : "rect"};
-    ui.notifications.info(game.i18n.format("KPE.Info.WallShape", {name: preset.name}));
+    this.#points = null;
+    hub()?.guide?.refresh();
     return true;
   }
 
-  /** Corners snap to the grid's corners unless Shift is held. */
+  /** Corners and points snap to wall ends and the grid (freehand strokes don't). */
   static #snap(event, p) {
-    if ( event?.shiftKey || (this.#options.shape === "freehand") || !canvas.grid?.getSnappedPoint ) return {x: p.x, y: p.y};
-    return canvas.grid.getSnappedPoint(p, {mode: CONST.GRID_SNAPPING_MODES?.VERTEX ?? 0x10});
+    if ( this.#options.shape === "freehand" ) return {x: p.x, y: p.y, snapped: null};
+    return snapPoint(p, {event});
   }
 
   static #layer() {
@@ -353,20 +410,71 @@ export class WallShapeTool {
     const g = this.#layer();
     if ( !g ) return;
     g.clear();
-    const path = this.#path();
-    if ( !path ) return;
     const s = 1 / (canvas.stage.scale.x || 1);
     const color = Number.parseInt(String(this.#options.preset?.look?.palette?.[2] ?? "#ffb347").slice(1), 16) || 0xffb347;
-    for ( const [width, c, alpha] of [[6, 0x000000, 0.35], [3, color, 0.95]] ) {
-      g.lineStyle(width * s, c, alpha);
-      const P = path.points;
-      g.moveTo(P[0], P[1]);
-      for ( let i = 2; i < P.length; i += 2 ) g.lineTo(P[i], P[i + 1]);
+    let P = this.#path()?.points ?? null;
+    if ( this.#points ) {
+      const list = [...this.#points.points, ...(this.#points.hover ? [this.#points.hover] : [])];
+      P = list.flatMap(q => [q.x, q.y]);
     }
+    if ( P && (P.length >= 4) ) {
+      for ( const [width, c, alpha] of [[6, 0x000000, 0.35], [3, color, 0.95]] ) {
+        g.lineStyle(width * s, c, alpha);
+        g.moveTo(P[0], P[1]);
+        for ( let i = 2; i < P.length; i += 2 ) g.lineTo(P[i], P[i + 1]);
+      }
+    }
+    // The first point of walls clicked one by one: click it to close them into a room
+    const first = this.#points?.points[0];
+    if ( first ) {
+      g.lineStyle(1.5 * s, 0xffe27a, 1);
+      g.beginFill(0xffe27a, 0.35);
+      g.drawCircle(first.x, first.y, 7 * s);
+      g.endFill();
+    }
+    drawSnapMark(g, this.#points?.hover ?? this.#drag?.to ?? this.#hover);
+  }
+
+  /** The pointer moved: show where a point would go (and what it snaps to). */
+  static #move(event, p) {
+    const q = this.#snap(event, p);
+    if ( this.#points ) this.#points.hover = q;
+    else if ( !this.#drag ) this.#hover = q;
+    this.#draw();
+  }
+
+  /** Point by point: each click adds a wall's end; the first point closes the walls. */
+  static #click(event, p) {
+    if ( (this.#options.shape !== "points") || !this.#options.preset ) return;
+    const q = this.#snap(event, p);
+    const list = this.#points?.points ?? [];
+    const first = list[0];
+    const reach = 10 / (canvas.stage.scale.x || 1);
+    if ( first && (list.length >= 3) && (Math.hypot(p.x - first.x, p.y - first.y) <= reach) ) return this.finish(true);
+    this.#points = {points: [...list, {x: q.x, y: q.y}], hover: null};
+    this.#draw();
+    hub()?.guide?.refresh();
+  }
+
+  /** Finish walls clicked point by point (closed into a room, or open). */
+  static async finish(closed) {
+    const d = this.#points;
+    this.#points = null;
+    this.#draw();
+    hub()?.guide?.refresh();
+    if ( !d || !this.#options.preset ) return;
+    // (The clicks of a double-click land on the same spot: one point)
+    const pts = d.points.filter((q, i) => (i === 0) || (Math.hypot(q.x - d.points[i - 1].x, q.y - d.points[i - 1].y) > 2));
+    if ( pts.length < 2 ) return;
+    const close = closed && (pts.length >= 3);
+    const flat = [...pts, ...(close ? [pts[0]] : [])].flatMap(q => [q.x, q.y]);
+    await Walls.build({preset: this.#options.preset}, [{points: flat, closed: close}]);
   }
 
   static #dragStart(event, p) {
+    if ( this.#options.shape === "points" ) return;
     const q = this.#snap(event, p);
+    this.#hover = null;
     this.#drag = {from: q, to: q, stroke: [{x: p.x, y: p.y}]};
   }
 
@@ -385,13 +493,17 @@ export class WallShapeTool {
     d.to = this.#snap(event, p);
     d.stroke.push({x: p.x, y: p.y});
     const path = this.#path();
-    this.#cancel();
+    this.#drag = null;
+    this.#draw();
     if ( !path ) return ui.notifications.warn("KPE.Warn.ShapeTooSmall", {localize: true});
     if ( this.#options.preset ) await Walls.build({preset: this.#options.preset}, [path]);
   }
 
   static #cancel() {
     this.#drag = null;
+    this.#points = null;
+    this.#hover = null;
+    hub()?.guide?.refresh();
     // (The canvas may have been redrawn, taking the graphics with it)
     if ( this.#graphics && !this.#graphics.destroyed ) this.#graphics.clear();
   }

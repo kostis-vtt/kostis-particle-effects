@@ -1,4 +1,5 @@
 <div class="kpm-root">
+  {{> "modules/kostis-particle-effects/templates/views.hbs"}}
   <header class="kpm-top kpw-top">
     <div class="kpw-new">
       <select name="new.preset" data-tooltip="Effect">{{#each presets}}<option value="{{value}}" {{#if selected}}selected{{/if}}>{{label}}</option>{{/each}}</select>

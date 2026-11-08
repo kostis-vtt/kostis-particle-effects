@@ -15,7 +15,8 @@ import {wallThumbnail} from "./wall-render.js";
 import {Preview} from "./preview.js";
 import {selectedTokens} from "./selection.js";
 import {remember} from "./undo.js";
-import {ChoiceGuard, closeForMapWork, rememberPosition, savePosition, savedPosition} from "./window-ui.js";
+import {ChoiceGuard, VIEW_ACTIONS, WINDOW_KEY, closeForMapWork, discardOtherViews, help, registerView, rememberPosition, savePosition, savedPosition,
+  viewsContext} from "./window-ui.js";
 
 const {ApplicationV2, HandlebarsApplicationMixin, DialogV2} = foundry.applications.api;
 const kaa = () => (game.modules.get(ANIMATOR_ID)?.active ? game.modules.get(ANIMATOR_ID).api : null);
@@ -32,6 +33,7 @@ export class WallManager extends HandlebarsApplicationMixin(ApplicationV2) {
     window: {title: `${MODULE_TITLE}: Effect walls`, icon: "fa-solid fa-road-barrier", resizable: true},
     position: {width: 960, height: 700},
     actions: {
+      ...VIEW_ACTIONS,
       pickRow: WallManager.#onRow,
       drawNew: WallManager.#onDraw,
       applyNew: WallManager.#onApplyNew,
@@ -60,13 +62,12 @@ export class WallManager extends HandlebarsApplicationMixin(ApplicationV2) {
     main: {template: `modules/${MODULE_ID}/templates/walls.hbs`, scrollable: [".kpm-list", ".kpe-editor-scroll"]}
   };
 
-  static open({wall}={}) {
+  static open({wall, position}={}) {
     // Walls are the GM's (players can't change scene data, and hidden walls are listed here)
     if ( !game.user.isGM ) return null;
-    this.#instance ??= new this({position: savedPosition(this.DEFAULT_OPTIONS.id)});
+    this.#instance ??= new this({position: position ?? savedPosition(WINDOW_KEY)});
     if ( wall ) this.#instance.#select(wall);
-    this.#instance.render({force: true});
-    this.#instance.bringToFront?.();
+    this.#instance.render({force: true, ...(position ? {position} : {})});
     return this.#instance;
   }
 
@@ -102,7 +103,8 @@ export class WallManager extends HandlebarsApplicationMixin(ApplicationV2) {
   async _prepareContext(_options) {
     const scene = canvas.scene;
     const api = kaa();
-    const ctx = {scene: !!scene, animator: !!api, isGM: game.user.isGM,
+    const ctx = {view: "walls", views: viewsContext("walls"), helpOpen: help.open,
+      scene: !!scene, animator: !!api, isGM: game.user.isGM,
       undo: game.modules.get(HUB_ID)?.api?.history?.peek()?.label ?? null};
     if ( !scene ) return ctx;
     if ( !this.#preview.app ) this.#preview.mount(document.createElement("div"));
@@ -192,19 +194,25 @@ export class WallManager extends HandlebarsApplicationMixin(ApplicationV2) {
   /** @override */
   setPosition(position) {
     const out = super.setPosition(position);
-    rememberPosition(this);
+    rememberPosition(this, WINDOW_KEY);
     return out;
   }
 
   /** @override */
   _onClose(options) {
     super._onClose(options);
-    savePosition(this);
+    savePosition(this, WINDOW_KEY);
     this.#preview.destroy();
     // Closed for map work: the same manager (with its unsaved edits, still shown on the map) opens again
     if ( options?.mapWork ) return;
+    this.discard();
+    discardOtherViews(this);
+  }
+
+  /** The window was closed for good: its unsaved edits leave the map, and the manager is let go. */
+  discard() {
     if ( this.#selected ) EffectWalls.preview(this.#selected, null);
-    WallManager.#instance = null;
+    if ( WallManager.#instance === this ) WallManager.#instance = null;
   }
 
   /** The selected wall with unsaved edits. */
@@ -447,3 +455,5 @@ export class WallManager extends HandlebarsApplicationMixin(ApplicationV2) {
     this.render();
   }
 }
+
+registerView("walls", WallManager);

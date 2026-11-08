@@ -1,4 +1,5 @@
 <div class="kpe-root">
+  {{> "modules/kostis-particle-effects/templates/views.hbs"}}
   <nav class="kfp-tabs">
     {{#each tabs}}
     <button type="button" class="{{#if active}}active{{/if}}" data-action="switchTab" data-tab="{{key}}"><i class="{{icon}}" inert></i> {{label}}</button>
@@ -8,7 +9,6 @@
     </span>
     <span class="kpe-tabs-actions">
       <button type="button" class="kfp-btn kfp-small" data-action="undo" {{#unless undo}}disabled{{/unless}} data-tooltip="{{#if undo}}Undo: {{undo}} (Ctrl+Z){{else}}Nothing to undo{{/if}}"><i class="fa-solid fa-rotate-left" inert></i> Undo</button>
-      <button type="button" class="kfp-btn kfp-small" data-action="openManager" data-tooltip="Every particle on this scene"><i class="fa-solid fa-list-check" inert></i> Scene particles</button>
     </span>
   </nav>
 
@@ -38,8 +38,8 @@
       </div>
       {{/if}}
       {{#each cards}}
-      <button type="button" class="kpe-card {{#if selected}}active{{/if}}" data-action="selectItem" data-id="{{id}}" data-search="{{name}} {{description}}" {{#if hidden}}hidden{{/if}} data-tooltip="{{description}}">
-        <span class="kpe-thumb">{{#if thumb}}<img src="{{thumb}}" alt="">{{/if}}</span>
+      <button type="button" class="kpe-card {{#if selected}}active{{/if}}" data-action="selectItem" data-id="{{id}}" data-search="{{name}} {{description}}" {{#if hidden}}hidden{{/if}} data-tooltip="{{description}}{{#if ../dragHint}} ({{../dragHint}}){{/if}}" draggable="true">
+        <span class="kpe-thumb">{{#if thumb}}<img src="{{thumb}}" alt="" draggable="false">{{/if}}</span>
         <span class="kpe-card-name">{{name}}</span>
         {{#if badge}}<span class="kpe-card-badge">{{badge}}</span>{{/if}}
         {{#unless builtin}}<span class="kpe-card-mine"><i class="fa-solid fa-star" inert></i></span>{{/unless}}

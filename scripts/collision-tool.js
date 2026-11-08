@@ -5,8 +5,10 @@
 // is one Ctrl+Z step; the walls follow (the active GM makes them).
 
 import {FLAG_PARTICLE, HUB_ID, MODULE_ID, NO_HISTORY} from "./const.js";
-import {COLLISION_LIMITS, addLine, cutSegment, insertPoint, lineSegments, moveLine, movePoint, nearestPoint, nearestSegment,
-  normalizeCollision, removePoint} from "./collision.js";
+import {COLLISION_LIMITS, addLine, cutSegment, edgeLine, insertPoint, lineSegments, moveLine, movePoint, nearestPoint, nearestSegment,
+  normalizeCollision, outlineLine, removePoint} from "./collision.js";
+import {drawSnapMark, snapOption, snapPoint} from "./snap.js";
+import {FLAG_OBSTACLE} from "./obstacles.js";
 import {normalizePreset} from "./presets.js";
 import {frameOf, toLocal, toWorld} from "./shape-frame.js";
 import {remember, restore, snapshot} from "./undo.js";
@@ -58,10 +60,14 @@ export class CollisionTool {
 
   static #hinted = false;
 
+  /** Where the last point snapped to (shown as a ring). */
+  static #snapped = null;
+
   static get handlers() {
     return {
       activate: () => this.#activate(),
       deactivate: () => this.#deactivate(),
+      move: (event, p) => this.#move(event, p),
       click: (event, p) => this.#click(event, p),
       doubleClick: (event, p) => this.#doubleClick(event, p),
       rightClick: (event, p) => this.#rightClick(event, p),
@@ -70,6 +76,84 @@ export class CollisionTool {
       dragDrop: (event, p) => this.#dragDrop(event, p),
       dragCancel: () => this.#endDrag()
     };
+  }
+
+  /** The tool's guide: what each click does, and buttons for everything. */
+  static help() {
+    const doc = this.target;
+    const d = this.#drawing;
+    const n = this.#collision(doc)?.lines.length ?? 0;
+    const lines = [
+      {how: "Click a particle", what: "picks it (its square and its lines show)"},
+      {how: "Click inside its square", what: "starts a line; each click adds a point"},
+      {how: "Click the line's first point", what: "closes it into a ring"},
+      {how: "Double-click or right-click", what: "finishes the line"},
+      {how: "Drag a point or a line", what: "moves it"},
+      {how: "Double-click a line", what: "adds a point there"},
+      {how: "Right-click a point", what: "removes it"},
+      {how: "Right-click a line", what: "cuts it between its points (a ring opens into an arc)"},
+      {how: "Colours", what: "orange stops movement, blue sight and light, red both (set each line in Scene particles, Collision tab)"}
+    ];
+    const drawing = [
+      {label: "Finish the line", icon: "fa-solid fa-check", primary: true, disabled: (d?.points.length ?? 0) < 2, run: () => this.finish(false)},
+      {label: "Close it into a ring", icon: "fa-solid fa-circle-notch", disabled: (d?.points.length ?? 0) < 3, run: () => this.finish(true)},
+      {label: "Cancel the line", icon: "fa-solid fa-xmark", run: () => this.cancel()}
+    ];
+    const idle = [
+      {label: "Ring round its body", icon: "fa-regular fa-circle", disabled: !doc, run: () => this.addRing("edge"),
+        hint: "A ring round the edge of its body, to cut down to what should stop things"},
+      {label: "Ring along its outline", icon: "fa-solid fa-draw-polygon", disabled: !doc, run: () => this.addRing("outline")},
+      {label: "Clear its lines", icon: "fa-solid fa-eraser", danger: true, disabled: !doc || !n, run: () => this.clear()},
+      {label: "Each line's settings", icon: "fa-solid fa-list-check", disabled: !doc, hint: "What each line stops: its Collision tab in Scene particles",
+        run: () => game.modules.get(MODULE_ID).api.openManager({tokens: [doc.id], tab: "collision"})}
+    ];
+    return {
+      title: "Collision", icon: "fa-solid fa-person-walking-dashed-line-arrow-right",
+      intro: "Draw lines on a particle that nothing passes through: they become real walls that move, turn and grow with it.",
+      status: d ? `Drawing a line: ${d.points.length} point${d.points.length === 1 ? "" : "s"}`
+        : (doc ? `“${doc.name}”: ${n} line${n === 1 ? "" : "s"}` : "Click a particle to pick it"),
+      lines, actions: d ? drawing : idle, options: [snapOption()]
+    };
+  }
+
+  /** Finish the line being drawn (the guide's buttons). */
+  static finish(closed) {
+    return this.#finish(closed);
+  }
+
+  /** Drop the line being drawn. */
+  static cancel() {
+    this.#drawing = null;
+    this.#draw();
+    hub()?.guide?.refresh();
+  }
+
+  /** Add a ring round the picked particle's body ("edge") or along its outline ("outline"). */
+  static addRing(kind) {
+    const doc = this.target;
+    const preset = doc ? normalizePreset(doc.getFlag(MODULE_ID, FLAG_PARTICLE).preset) : null;
+    const line = preset ? (kind === "outline" ? outlineLine(preset) : edgeLine(preset)) : null;
+    if ( line ) return this.#save(doc, addLine(this.#collision(doc), line.points, {closed: true, stops: line.stops}));
+  }
+
+  /** Remove every line of the picked particle. */
+  static clear() {
+    const doc = this.target;
+    if ( doc ) return this.#save(doc, null);
+  }
+
+  /** A point on the map, snapped (not to the particle's own walls), in its square. */
+  static #localPoint(doc, p, event) {
+    const s = snapPoint(p, {event, skip: w => w.getFlag(MODULE_ID, FLAG_OBSTACLE)?.token === doc.id});
+    this.#snapped = s.snapped ? s : null;
+    return toLocal(frameOf(doc), s);
+  }
+
+  static #move(event, p) {
+    const doc = this.target;
+    if ( !this.#drawing || !doc ) return;
+    this.#drawing.hover = this.#localPoint(doc, p, event);
+    this.#draw();
   }
 
   /** The particle whose lines are drawn, if it is still there and yours to change. */
@@ -87,6 +171,7 @@ export class CollisionTool {
     }
     this.#target = id;
     this.#draw();
+    hub()?.guide?.refresh();
   }
 
   static #collision(doc) {
@@ -166,6 +251,7 @@ export class CollisionTool {
         g.endFill();
       }
     }
+    if ( this.#drawing || this.#drag ) drawSnapMark(g, this.#snapped);
     // The line being drawn, to the pointer
     const d = this.#drawing;
     if ( d?.points.length ) {
@@ -184,16 +270,8 @@ export class CollisionTool {
   /*  Tool lifecycle                              */
   /* -------------------------------------------- */
 
-  /** The pointer, while a line is drawn (the hub layer passes on clicks and drags, not plain moves). */
-  static #onPointerMove = event => {
-    if ( !this.#drawing || !canvas.ready ) return;
-    const p = canvas.canvasCoordinatesFromClient?.({x: event.clientX, y: event.clientY});
-    if ( p ) this.pointerMove(p);
-  };
-
   static #activate() {
     this.#active = true;
-    canvas.app?.view?.addEventListener?.("pointermove", this.#onPointerMove);
     if ( !this.target ) {
       const picked = selectedTokens().find(t => t.document.getFlag(MODULE_ID, FLAG_PARTICLE) && t.document.isOwner);
       if ( picked ) this.#target = picked.id;
@@ -212,7 +290,6 @@ export class CollisionTool {
 
   static #deactivate() {
     this.#active = false;
-    canvas.app?.view?.removeEventListener?.("pointermove", this.#onPointerMove);
     for ( const [name, id] of this.#hooks ) Hooks.off(name, id);
     this.#hooks = [];
     this.#drawing = null;
@@ -224,17 +301,19 @@ export class CollisionTool {
   /*  Input                                       */
   /* -------------------------------------------- */
 
-  static #click(_event, p) {
+  static #click(event, p) {
     const doc = this.target;
     // Drawing a line: each click adds a point; its first point closes it
     if ( doc && this.#drawing ) {
       const d = this.#drawing;
       const f = frameOf(doc);
-      const q = toLocal(f, p);
       const first = d.points[0];
-      if ( first && (d.points.length >= 3) && (Math.hypot(q.x - first.x, q.y - first.y) <= this.#reach(f)) ) return this.#finish(true);
+      const raw = toLocal(f, p);
+      if ( first && (d.points.length >= 3) && (Math.hypot(raw.x - first.x, raw.y - first.y) <= this.#reach(f)) ) return this.#finish(true);
+      const q = this.#localPoint(doc, p, event);
       if ( d.points.length < COLLISION_LIMITS.points ) d.points.push({x: Math.max(-1, Math.min(1, q.x)), y: Math.max(-1, Math.min(1, q.y))});
-      return this.#draw();
+      this.#draw();
+      return hub()?.guide?.refresh();
     }
     const hit = doc ? this.#hit(doc, p) : null;
     if ( hit?.kind === "point" || hit?.kind === "line" ) return;
@@ -243,8 +322,9 @@ export class CollisionTool {
     if ( t && (t.document.id !== doc?.id) ) return this.select(t.document);
     if ( doc && (hit?.kind === "inside") ) {
       if ( (this.#collision(doc)?.lines.length ?? 0) >= COLLISION_LIMITS.lines ) return;
-      this.#drawing = {points: [hit.q], hover: null};
-      return this.#draw();
+      this.#drawing = {points: [this.#localPoint(doc, p, event)], hover: null};
+      this.#draw();
+      return hub()?.guide?.refresh();
     }
     this.select(t?.document ?? null);
   }
@@ -274,17 +354,21 @@ export class CollisionTool {
     this.#drag = {...hit, base: hit.c, start: hit.q, collision: hit.c};
   }
 
-  static #dragMove(_event, p) {
+  static #dragMove(event, p) {
     const g = this.#drag;
     const doc = this.target;
     if ( !g || !doc ) return;
-    const q = toLocal(frameOf(doc), p);
-    const dx = q.x - g.start.x;
-    const dy = q.y - g.start.y;
     if ( g.kind === "point" ) {
+      // A point lands where it snaps (a wall's end, a door's edge, the grid), else follows the pointer
+      const s = this.#localPoint(doc, p, event);
       const o = g.base.lines[g.line].points[g.point];
-      g.collision = movePoint(g.base, g.line, g.point, o.x + dx, o.y + dy);
-    } else g.collision = moveLine(g.base, g.line, dx, dy);
+      const q = this.#snapped ? s : {x: o.x + (s.x - g.start.x), y: o.y + (s.y - g.start.y)};
+      g.collision = movePoint(g.base, g.line, g.point, q.x, q.y);
+    } else {
+      this.#snapped = null;
+      const q = toLocal(frameOf(doc), p);
+      g.collision = moveLine(g.base, g.line, q.x - g.start.x, q.y - g.start.y);
+    }
     this.#draw();
   }
 
@@ -306,6 +390,8 @@ export class CollisionTool {
     const doc = this.target;
     const d = this.#drawing;
     this.#drawing = null;
+    this.#snapped = null;
+    hub()?.guide?.refresh();
     if ( !doc || !d ) return this.#draw();
     // (The clicks of a double-click land on the same spot: one point)
     const points = d.points.filter((q, i) => (i === 0) || (Math.hypot(q.x - d.points[i - 1].x, q.y - d.points[i - 1].y) > 0.02));
@@ -321,6 +407,7 @@ export class CollisionTool {
     } finally {
       this.#pending = null;
       this.#draw();
+      hub()?.guide?.refresh();
     }
   }
 

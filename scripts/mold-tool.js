@@ -13,6 +13,9 @@ import {bake} from "./textures.js";
 import {PLACE, remember, restore, snapshot} from "./undo.js";
 import {selectedTokens} from "./selection.js";
 import {centreUpdate, frameOf, pivotUpdate, toLocal, toWorld} from "./shape-frame.js";
+import {drawSnapMark, snapOption, snapPoint} from "./snap.js";
+import {setSmooth} from "./outline.js";
+import {FLAG_OBSTACLE} from "./obstacles.js";
 
 const hub = () => game.modules.get(HUB_ID)?.api;
 
@@ -44,6 +47,59 @@ export class MoldTool {
   /** The tool is in use (a save finishing later must not draw points on the map). */
   static #active = false;
 
+  /** Where the dragged point snapped to (shown as a ring). */
+  static #snapped = null;
+
+  /** The tool's guide: what each click does, and buttons for everything. */
+  static help() {
+    const doc = this.target;
+    return {
+      title: "Mold", icon: "fa-solid fa-hand",
+      intro: "Shape a particle by hand right where it stands, and move its centre (the blue cross).",
+      status: doc ? `Shaping “${doc.name}”` : "Click a particle to pick it",
+      lines: [
+        {how: "Click a particle", what: "picks it (its outline's points and its centre show)"},
+        {how: "Drag a point", what: "moves it"},
+        {how: "Drag an edge", what: "pulls a new corner out of it"},
+        {how: "Drag inside", what: "moves the whole outline"},
+        {how: "Double-click a point", what: "makes it a sharp corner, or round again"},
+        {how: "Double-click an edge", what: "adds a point there"},
+        {how: "Right-click a point", what: "removes it"},
+        {how: "Drag the cross", what: "moves the particle's centre (the shape stays where it is)"},
+        {how: "Double-click the cross", what: "puts the centre in the middle of the shape"},
+        {how: "Undo", what: "every change is one step (Ctrl+Z, or the History button)"}
+      ],
+      actions: [
+        {label: "Centre on its shape", icon: "fa-solid fa-crosshairs", disabled: !doc, run: () => this.centre(),
+          hint: "Put the token's centre in the middle of its shape and fit the token round it"},
+        {label: "All corners", icon: "fa-solid fa-draw-polygon", disabled: !doc, run: () => this.smooth(0), hint: "Make every point a sharp corner"},
+        {label: "All curves", icon: "fa-solid fa-bezier-curve", disabled: !doc, run: () => this.smooth(1), hint: "Make every point round"},
+        {label: "More settings", icon: "fa-solid fa-list-check", disabled: !doc, hint: "Its Shape tab in Scene particles (draw it over a big preview, start from a shape)",
+          run: () => game.modules.get(MODULE_ID).api.openManager({tokens: [doc.id], tab: "shape"})}
+      ],
+      options: [snapOption()]
+    };
+  }
+
+  /** Centre the picked particle on its shape (the guide's button). */
+  static centre() {
+    const doc = this.target;
+    if ( doc ) return this.#recentre(doc);
+  }
+
+  /** Make every point of the picked particle's outline sharp (0) or round (1). */
+  static smooth(value) {
+    const doc = this.target;
+    if ( doc ) return this.#save(doc, setSmooth(this.#outlineOf(doc), value), "Mold");
+  }
+
+  /** Snap a point being dragged (not to the particle's own collision walls). */
+  static #snap(event, p, doc) {
+    const s = snapPoint(p, {event, skip: w => w.getFlag(MODULE_ID, FLAG_OBSTACLE)?.token === doc.id});
+    this.#snapped = s.snapped ? s : null;
+    return s;
+  }
+
   /** The tool's canvas handlers (registered with the hub in tools.js). */
   static get handlers() {
     return {
@@ -71,6 +127,7 @@ export class MoldTool {
     if ( id !== this.#target ) this.#endDrag();
     this.#target = id;
     this.#draw();
+    hub()?.guide?.refresh();
   }
 
   /* -------------------------------------------- */
@@ -184,6 +241,7 @@ export class MoldTool {
       g.lineTo(c.x, c.y + (9 * s));
       g.drawCircle(c.x, c.y, 4 * s);
     }
+    if ( this.#drag?.dragging ) drawSnapMark(g, this.#snapped);
     // The points: round ones as circles, corners as squares
     for ( const n of o.nodes ) {
       const w = this.#toWorld(f, n);
@@ -278,17 +336,29 @@ export class MoldTool {
       start: hit.q, outline: base, from: {x: p.x, y: p.y}, to: {x: p.x, y: p.y}};
   }
 
-  static #dragMove(_event, p) {
+  static #dragMove(event, p) {
     const g = this.#drag;
     const doc = this.target;
     if ( !g || !doc || (doc.id !== g.id) ) return;
     const f = this.#frame(doc);
     if ( !f ) return;
+    g.dragging = true;
     // The centre follows the pointer; the shape stays put until it is let go
     if ( g.mode === "pivot" ) {
-      g.to = {x: p.x, y: p.y};
+      const s = this.#snap(event, p, doc);
+      g.to = {x: s.x, y: s.y};
+      g.snapTo = s.snapped ? {x: s.x, y: s.y} : null;
       return this.#draw();
     }
+    // A point (or a new corner) snaps to wall ends and the grid
+    if ( g.mode !== "move" ) {
+      const s = this.#snap(event, p, doc);
+      if ( s.snapped ) {
+        const q = this.#toLocal(f, s);
+        const n = (g.mode === "edge") ? {x: g.near.x, y: g.near.y} : g.base.nodes[g.index];
+        p = this.#toWorld(f, {x: q.x - (n.x - g.start.x), y: q.y - (n.y - g.start.y)});
+      }
+    } else this.#snapped = null;
     const q = this.#toLocal(f, p);
     if ( g.mode === "edge" ) {
       // Pulling an edge makes a new corner there (unless the outline has all the points it may have)
@@ -318,11 +388,13 @@ export class MoldTool {
     this.#drag = null;
     const doc = this.target;
     if ( !g || !doc || (doc.id !== g.id) ) return this.#draw();
+    this.#snapped = null;
     if ( g.mode === "pivot" ) {
       const f = this.#frame(doc);
       const moved = f && (Math.hypot(g.to.x - g.from.x, g.to.y - g.from.y) > 1);
-      // (By how far it was dragged: the press needn't have been on its exact middle)
-      return moved ? this.#movePivot(doc, {x: f.c.x + (g.to.x - g.from.x), y: f.c.y + (g.to.y - g.from.y)}) : this.#draw();
+      // Snapped: exactly there; else by how far it was dragged (the press needn't have been on its exact middle)
+      const to = g.snapTo ?? (f ? {x: f.c.x + (g.to.x - g.from.x), y: f.c.y + (g.to.y - g.from.y)} : null);
+      return moved ? this.#movePivot(doc, to) : this.#draw();
     }
     if ( outlineKey(g.outline) === outlineKey(g.initial) ) {
       this.#settle(doc.id);

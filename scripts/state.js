@@ -1,7 +1,11 @@
 // What the user is working with right now: the selected particle, emitter and effect (shared by the studio and
 // the map tools), including unsaved edits handed to a tool.
 
+import {HUB_ID} from "./const.js";
 import {Library} from "./library.js";
+
+/** The active map tool's guide names what it uses: redraw it. */
+const refreshGuide = () => game.modules?.get(HUB_ID)?.api?.guide?.refresh?.();
 
 const DEFAULTS = {particles: "builtin-arcane-orb", emitters: "builtin-magic-dust", effects: "builtin-magic-missile"};
 
@@ -14,10 +18,12 @@ export const State = {
   select(tab, id) {
     this.selected[tab] = id;
     this.drafts[tab] = null;
+    refreshGuide();
   },
 
   useDraft(tab, item) {
     this.drafts[tab] = item ? foundry.utils.deepClone(item) : null;
+    refreshGuide();
   },
 
   /** The item a tool should use for a tab. */

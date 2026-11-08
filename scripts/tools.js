@@ -1,77 +1,140 @@
-// Tools in the shared "Kostis's Flying Paths" scene controls.
+// Tools in the shared "Kostis's Flying Paths" scene controls: one button for the Particle Effects window, then the
+// tools that make things (place, cast, emitters, walls) and the ones that change them (mold, collision). Each has a
+// guide (what every click does, with buttons for everything) shown while it is in use, and as its hover card.
 
 import {FLAG_EMITTERS, MODULE_ID} from "./const.js";
 import {State} from "./state.js";
+import {Library} from "./library.js";
 import {MoldTool} from "./mold-tool.js";
 import {WallShapeTool} from "./wall-tools.js";
 import {CollisionTool} from "./collision-tool.js";
+import {Ghost} from "./ghost.js";
 
 const api = () => game.modules.get(MODULE_ID).api;
 const playersCast = () => game.settings.get(MODULE_ID, "playersCanCast");
 
-/** Snap a click to the grid unless Shift is held (particles are grid-free by default). */
+export const SETTING_PLACE_SNAP = "placeSnap";
+
+/** Places snap to the middle of a square: the guide's switch, or Shift for the opposite. */
+function placeSnap(event) {
+  let on = false;
+  try {
+    on = game.settings.get(MODULE_ID, SETTING_PLACE_SNAP) === true;
+  } catch(err) {
+    on = false;
+  }
+  return on !== !!event?.shiftKey;
+}
+
+/** A click's point, snapped to the middle of a square when asked. */
 function pointOf(event, p) {
-  if ( !event?.shiftKey ) return p;
+  if ( !placeSnap(event) || !canvas.grid?.getSnappedPoint ) return p;
   return canvas.grid.getSnappedPoint(p, {mode: CONST.GRID_SNAPPING_MODES.CENTER});
 }
 
+const snapSquareOption = () => ({label: "Snap to the middle of a square", checked: placeSnap(null),
+  onChange: on => game.settings.set(MODULE_ID, SETTING_PLACE_SNAP, !!on), hint: "Hold Shift to do the opposite for one click"});
+
+/** A button that opens the Particle Effects window on one of its views (to choose what the tool uses). */
+const chooseIn = (label, view, tab) => ({label, icon: "fa-solid fa-wand-sparkles",
+  hint: "Pick it in the window (or drag one from there straight onto the map)", run: () => api().openWindow({view, tab})});
+
 export function registerTools(kfp) {
   kfp.registerTool({
-    name: "kpeStudio", submodule: MODULE_ID, order: 10, button: true,
-    title: "KPE.Tools.Studio", icon: "fa-solid fa-wand-sparkles",
+    name: "kpeWindow", submodule: MODULE_ID, order: 10, button: true,
+    title: "KPE.Tools.Window", icon: "fa-solid fa-wand-sparkles",
     visible: () => game.user.isGM || playersCast(),
-    onChange: () => api().openStudio()
+    help: {
+      intro: "Opens the Particle Effects window where you left it: the studio (every look, emitter, effect and wall style), the scene's particles, or its effect walls (switch with the buttons at its top).",
+      lines: [{how: "Drag a card from the studio", what: "onto the map to place it (a wall style onto a wall, an effect onto a token)"}]
+    },
+    onChange: () => api().openWindow()
   });
-  kfp.registerTool({
-    name: "kpeManager", submodule: MODULE_ID, order: 10.5, button: true,
-    title: "KPE.Tools.Manager", icon: "fa-solid fa-list-check",
-    visible: () => game.user.isGM || playersCast(),
-    onChange: () => api().openManager()
-  });
-  kfp.registerTool({
-    name: "kpeWalls", submodule: MODULE_ID, order: 10.7, button: true,
-    title: "KPE.Tools.Walls", icon: "fa-solid fa-road-barrier",
-    visible: () => game.user.isGM,
-    onChange: () => api().openWalls()
-  });
-  kfp.registerTool({
-    name: "kpeWallShape", submodule: MODULE_ID, order: 10.8,
-    title: "KPE.Tools.WallShape", icon: "fa-solid fa-draw-polygon",
-    visible: () => game.user.isGM,
-    canvas: WallShapeTool.handlers
-  });
+
+  // Making things
   kfp.registerTool({
     name: "kpePlace", submodule: MODULE_ID, order: 11,
     title: "KPE.Tools.Place", icon: "fa-solid fa-circle-nodes",
     visible: () => game.user.isGM,
+    help: () => ({
+      title: "Place particles", icon: "fa-solid fa-circle-nodes",
+      intro: "Places the particle chosen in the studio as a token, where you click. A see-through copy follows the pointer.",
+      status: State.current("particles")?.name ?? "",
+      lines: [
+        {how: "Click", what: "places it (as many as you like)"},
+        {how: "Shift-click", what: "the opposite of the snap switch below, for that click"},
+        {how: "Undo", what: "each one is one step (Ctrl+Z, or the History button)"}
+      ],
+      actions: [chooseIn("Choose another particle", "library", "particles")],
+      options: [snapSquareOption()]
+    }),
     canvas: {
+      move: (event, p) => Ghost.show(State.current("particles"), pointOf(event, p)),
       click: async (event, p) => {
         const preset = State.current("particles");
         if ( preset ) await api().spawn(preset, pointOf(event, p));
-      }
+      },
+      deactivate: () => Ghost.hide()
     }
   });
   kfp.registerTool({
-    name: "kpeMold", submodule: MODULE_ID, order: 11.5,
-    title: "KPE.Tools.Mold", icon: "fa-solid fa-hand",
+    name: "kpeCast", submodule: MODULE_ID, order: 12,
+    title: "KPE.Tools.Cast", icon: "fa-solid fa-wand-magic-sparkles",
     visible: () => game.user.isGM || playersCast(),
-    canvas: MoldTool.handlers
+    help: () => {
+      const effect = State.current("effects");
+      const atPoint = effect?.spawnAt === "point";
+      return {
+        title: "Cast", icon: "fa-solid fa-wand-magic-sparkles",
+        intro: "Casts the effect chosen in the studio. It comes from the token you selected (before switching to these controls) and flies at the tokens you target.",
+        status: effect?.name ?? "",
+        lines: [
+          {how: "Click", what: atPoint ? "casts it there" : "casts it (from the selected token, at your targets)"},
+          {how: "Target tokens", what: "right-click a token and pick the target button (or press T over it)"},
+          {how: "Undo", what: "each cast is one step"}
+        ],
+        actions: [chooseIn("Choose another effect", "library", "effects")],
+        options: atPoint ? [snapSquareOption()] : []
+      };
+    },
+    canvas: {
+      move: (event, p) => {
+        const effect = State.current("effects");
+        if ( effect?.spawnAt !== "point" ) return Ghost.hide();
+        Ghost.show(Library.get("particles", effect.particle), pointOf(event, p), {size: Library.get("particles", effect.particle)?.token?.size});
+      },
+      click: async (event, p) => {
+        const effect = State.current("effects");
+        if ( effect ) await api().cast(effect, {point: pointOf(event, p)});
+      },
+      deactivate: () => Ghost.hide()
+    }
   });
   kfp.registerTool({
-    name: "kpeCollision", submodule: MODULE_ID, order: 11.6,
-    title: "KPE.Tools.Collision", icon: "fa-solid fa-person-walking-dashed-line-arrow-right",
-    visible: () => game.user.isGM || playersCast(),
-    canvas: CollisionTool.handlers
-  });
-  kfp.registerTool({
-    name: "kpeEmitter", submodule: MODULE_ID, order: 12,
+    name: "kpeEmitter", submodule: MODULE_ID, order: 13,
     title: "KPE.Tools.Emitter", icon: "fa-solid fa-fire-flame-curved",
     visible: () => game.user.isGM,
+    help: () => {
+      const emitter = State.current("emitters");
+      return {
+        title: "Place emitters", icon: "fa-solid fa-fire-flame-curved",
+        intro: "Places the emitter chosen in the studio on the map (a smoking chimney, fireflies over a pond). A burst plays once where you click.",
+        status: emitter?.name ?? "",
+        lines: [
+          {how: "Click", what: emitter?.oneShot ? "plays the burst there" : "places it there"},
+          {how: "Right-click near one", what: "removes the nearest fixed emitter (within a square)"},
+          {how: "Onto a token", what: "drag an emitter from the studio onto a token to attach it (it follows the token)"}
+        ],
+        actions: [chooseIn("Choose another emitter", "library", "emitters")],
+        options: [snapSquareOption()]
+      };
+    },
     canvas: {
+      move: (event, p) => Ghost.ring(pointOf(event, p), (canvas.dimensions?.size ?? 100) * 0.3),
       click: async (event, p) => {
         const emitter = State.current("emitters");
         if ( !emitter ) return;
-        if ( emitter.oneShot ) return api().burst(emitter, p);
+        if ( emitter.oneShot ) return api().burst(emitter, pointOf(event, p));
         await api().placeEmitter(pointOf(event, p), emitter);
       },
       rightClick: async (_event, p) => {
@@ -87,24 +150,39 @@ export function registerTools(kfp) {
           }
         }
         if ( best ) await api().removeSceneEmitter(best);
-      }
+      },
+      deactivate: () => Ghost.hide()
     }
   });
   kfp.registerTool({
-    name: "kpeCast", submodule: MODULE_ID, order: 13,
-    title: "KPE.Tools.Cast", icon: "fa-solid fa-wand-magic-sparkles",
+    name: "kpeWallShape", submodule: MODULE_ID, order: 14,
+    title: "KPE.Tools.WallShape", icon: "fa-solid fa-draw-polygon",
+    visible: () => game.user.isGM,
+    help: () => WallShapeTool.help(),
+    canvas: WallShapeTool.handlers
+  });
+
+  // Changing them
+  kfp.registerTool({
+    name: "kpeMold", submodule: MODULE_ID, order: 15,
+    title: "KPE.Tools.Mold", icon: "fa-solid fa-hand",
     visible: () => game.user.isGM || playersCast(),
-    canvas: {
-      click: async (event, p) => {
-        const effect = State.current("effects");
-        if ( effect ) await api().cast(effect, {point: pointOf(event, p)});
-      }
-    }
+    help: () => MoldTool.help(),
+    canvas: MoldTool.handlers
   });
   kfp.registerTool({
-    name: "kpeClear", submodule: MODULE_ID, order: 14, button: true,
+    name: "kpeCollision", submodule: MODULE_ID, order: 16,
+    title: "KPE.Tools.Collision", icon: "fa-solid fa-person-walking-dashed-line-arrow-right",
+    visible: () => game.user.isGM || playersCast(),
+    help: () => CollisionTool.help(),
+    canvas: CollisionTool.handlers
+  });
+  kfp.registerTool({
+    name: "kpeClear", submodule: MODULE_ID, order: 19, button: true,
     title: "KPE.Tools.Clear", icon: "fa-solid fa-broom",
     visible: () => game.user.isGM,
+    help: {intro: "Removes every particle, aura and emitter from this scene (it asks first; Ctrl+Z brings them back)."},
     onChange: () => api().clearScene({confirm: true})
   });
 }
+

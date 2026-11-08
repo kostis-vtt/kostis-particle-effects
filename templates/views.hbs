@@ -1,0 +1,12 @@
+{{!-- The top of every view of the Particle Effects window: the views, History and Help. Context: views, view, helpOpen --}}
+<nav class="kpe-views">
+  {{#each views}}
+  <button type="button" class="kpe-view {{#if active}}active{{/if}}" data-action="switchView" data-view="{{key}}" data-tooltip="{{hint}}"><i class="{{icon}}" inert></i> <span class="kpe-view-label">{{label}}</span></button>
+  {{/each}}
+  <span class="kpe-views-spacer"></span>
+  <button type="button" class="kfp-btn kfp-small" data-action="openHistory" data-tooltip="Everything you can undo, newest first: click a step to undo back to it"><i class="fa-solid fa-clock-rotate-left" inert></i> <span class="kpe-view-label">History</span></button>
+  <button type="button" class="kfp-btn kfp-small {{#if helpOpen}}kpe-on{{/if}}" data-action="toggleHelp" data-tooltip="{{#if helpOpen}}Hide the help{{else}}How this works{{/if}}"><i class="fa-solid fa-circle-question" inert></i> <span class="kpe-view-label">Help</span></button>
+</nav>
+{{#if helpOpen}}
+<div class="kpe-help">{{> "modules/kostis-particle-effects/templates/help.hbs"}}</div>
+{{/if}}

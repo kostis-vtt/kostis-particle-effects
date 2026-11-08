@@ -1,4 +1,5 @@
 <div class="kpm-root">
+  {{> "modules/kostis-particle-effects/templates/views.hbs"}}
   <header class="kpm-top">
     <div class="kpe-search">
       <i class="fa-solid fa-magnifying-glass" inert></i>
@@ -16,7 +17,6 @@
       {{#if isGM}}
       <button type="button" class="kfp-btn kfp-small" data-action="placeNew" data-tooltip="Place new particles on the map"><i class="fa-solid fa-plus" inert></i> Place</button>
       {{/if}}
-      <button type="button" class="kfp-btn kfp-small" data-action="openStudio" data-tooltip="Particle studio"><i class="fa-solid fa-wand-sparkles" inert></i> Studio</button>
       {{#if isGM}}
       <button type="button" class="kfp-btn kfp-small kfp-danger" data-action="clearScene" data-tooltip="Remove every particle, aura and emitter from this scene"><i class="fa-solid fa-broom" inert></i></button>
       {{/if}}
@@ -37,7 +37,8 @@
       <div class="kpm-list">
         {{#each rows}}
         <button type="button" class="kpm-row {{#if selected}}active{{/if}}" data-action="pickRow" data-token="{{id}}" data-search="{{search}}" {{#if hidden2}}hidden{{/if}}
-          data-tooltip="Click to select · Ctrl/Shift-click to add">
+          data-tooltip="Click to select it alone · its box (or Ctrl/Shift-click) adds it to the selection">
+          <span class="kpm-row-check" data-action="toggleRow" data-tooltip="Add it to the selection, or take it out"><i class="fa-regular {{#if selected}}fa-square-check{{else}}fa-square{{/if}}" inert></i></span>
           <span class="kpm-thumb">{{#if thumb}}<img src="{{thumb}}" alt="">{{/if}}</span>
           <span class="kpm-row-main">
             <strong>{{name}}</strong>

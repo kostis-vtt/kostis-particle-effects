@@ -111,7 +111,7 @@
 /* Rows keep their height and the list scrolls (as flex items they would otherwise squash together when it is full) */
 .kpe-manager .kpm-list > * { flex-shrink: 0; }
 .kpe-manager .kpm-row {
-  display: grid; grid-template-columns: 40px minmax(0, 1fr) auto; align-items: center; gap: 8px;
+  display: grid; grid-template-columns: auto 40px minmax(0, 1fr) auto; align-items: center; gap: 8px;
   width: 100%; height: auto; padding: 4px 8px; border: 1px solid transparent; border-radius: 6px;
   background: var(--kfp-bg-2); color: var(--kfp-text); text-align: left;
 }
@@ -259,3 +259,19 @@
   .kpe-manager .kpm-editor-head:has(.kpe-molding) { grid-template-columns: minmax(0, 1fr); }
   .kpe-walls .kpw-new select { max-width: 150px; }
 }
+
+/* One window, three views: the view buttons, History and Help along the top */
+.kfp-app .kpe-views { display: flex; align-items: center; gap: 4px; padding: 6px 10px; border-bottom: 1px solid var(--kfp-line); flex-wrap: wrap; flex-shrink: 0; }
+.kfp-app .kpe-views .kpe-view { display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px; border-radius: 6px; border: 1px solid transparent; background: none; color: var(--kfp-muted, #aaa); font-weight: 600; }
+.kfp-app .kpe-views .kpe-view.active { color: var(--kfp-text, #fff); border-color: var(--kfp-accent, #b46cff); background: color-mix(in srgb, var(--kfp-accent, #b46cff) 18%, transparent); }
+.kfp-app .kpe-views .kpe-views-spacer { flex: 1; }
+.kfp-app .kpe-views .kpe-on { border-color: var(--kfp-accent, #b46cff); }
+.kfp-app .kpe-help { padding: 8px 14px; border-bottom: 1px solid var(--kfp-line); max-height: 40%; overflow-y: auto; flex-shrink: 0; background: rgba(255, 255, 255, 0.03); }
+.kfp-app .kpe-help h4 { margin: 2px 0 6px; }
+.kfp-app .kpe-help ul { margin: 0; padding-left: 18px; display: flex; flex-direction: column; gap: 4px; }
+.kpe-manager .kpm-row .kpm-row-check { flex: 0 0 auto; padding: 4px; color: var(--kfp-muted, #aaa); }
+.kpe-manager .kpm-row.active .kpm-row-check { color: var(--kfp-accent, #b46cff); }
+.kpe-studio .kpe-card[draggable="true"] { cursor: grab; }
+@container kpe-studio (max-width: 600px) { .kfp-app .kpe-views .kpe-view-label { display: none; } }
+@container kpe-manager (max-width: 660px) { .kfp-app .kpe-views .kpe-view-label { display: none; } }
+

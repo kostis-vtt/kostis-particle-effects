@@ -39,9 +39,9 @@
       {
         "id": "kostis-flying-paths",
         "type": "module",
-        "reason": "The Kostis's Flying Paths hub provides the launcher, map tools, GM relay and asset storage.",
+        "reason": "The Kostis's Flying Paths hub provides the launcher, map tools and their guides, the history, GM relay and asset storage.",
         "compatibility": {
-          "minimum": "1.3.0"
+          "minimum": "1.4.0"
         },
         "manifest": "https://github.com/kostis-vtt/kostis-flying-paths/releases/latest/download/module.json"
       }

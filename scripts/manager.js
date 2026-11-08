@@ -18,7 +18,8 @@ import {particleToSeal} from "./seal.js";
 import {centreUpdate, frameOf, toWorld} from "./shape-frame.js";
 import {CollisionControls} from "./collision-editor.js";
 import {lineSegments, normalizeCollision} from "./collision.js";
-import {ChoiceGuard, closeForMapWork, rememberPosition, savePosition, savedPosition} from "./window-ui.js";
+import {ChoiceGuard, VIEW_ACTIONS, WINDOW_KEY, closeForMapWork, discardOtherViews, help, registerView, rememberPosition, savePosition, savedPosition,
+  viewsContext} from "./window-ui.js";
 
 const L = (key, data) => (data ? game.i18n.format(`KPE.Undo.${key}`, data) : game.i18n.localize(`KPE.Undo.${key}`));
 /** Token fields each setting changes (for undo). */
@@ -67,9 +68,11 @@ export class ParticleManager extends HandlebarsApplicationMixin(ApplicationV2) {
     window: {title: `${MODULE_TITLE}: Scene particles`, icon: "fa-solid fa-list-check", resizable: true},
     position: {width: 960, height: 700},
     actions: {
+      ...VIEW_ACTIONS,
       switchTab: ParticleManager.#onTab,
       pickFilter: ParticleManager.#onFilter,
       pickRow: ParticleManager.#onRow,
+      toggleRow: ParticleManager.#onToggleRow,
       selectAll: ParticleManager.#onSelectAll,
       selectNone: ParticleManager.#onSelectNone,
       openStudio: ParticleManager.#onStudio,
@@ -126,12 +129,11 @@ export class ParticleManager extends HandlebarsApplicationMixin(ApplicationV2) {
    * @param {string[]} [options.tokens]
    * @param {string} [options.tab]
    */
-  static open({tokens, tab}={}) {
-    this.#instance ??= new this({position: savedPosition(this.DEFAULT_OPTIONS.id)});
+  static open({tokens, tab, position}={}) {
+    this.#instance ??= new this({position: position ?? savedPosition(WINDOW_KEY)});
     if ( tokens?.length ) this.#instance.select(tokens);
     if ( tab ) this.#instance.#tab = tab;
-    this.#instance.render({force: true});
-    this.#instance.bringToFront?.();
+    this.#instance.render({force: true, ...(position ? {position} : {})});
     return this.#instance;
   }
 
@@ -289,7 +291,8 @@ export class ParticleManager extends HandlebarsApplicationMixin(ApplicationV2) {
   /** @override */
   async _prepareContext(_options) {
     const scene = this.scene;
-    const ctx = {scene: !!scene, filters: [], rows: [], isGM: game.user.isGM, animator: !!kaa(),
+    const ctx = {view: "scene", views: viewsContext("scene"), helpOpen: help.open,
+      scene: !!scene, filters: [], rows: [], isGM: game.user.isGM, animator: !!kaa(),
       undo: game.modules.get(HUB_ID)?.api?.history?.peek()?.label ?? null};
     if ( !scene ) return ctx;
     if ( !this.#preview.app ) this.#preview.mount(document.createElement("div"));
@@ -498,22 +501,28 @@ export class ParticleManager extends HandlebarsApplicationMixin(ApplicationV2) {
   /** @override */
   setPosition(position) {
     const out = super.setPosition(position);
-    rememberPosition(this);
+    rememberPosition(this, WINDOW_KEY);
     return out;
   }
 
   /** @override */
   _onClose(options) {
     super._onClose(options);
-    savePosition(this);
+    savePosition(this, WINDOW_KEY);
     this.#mold.destroy();
     this.#collision.destroy();
     this.#clearCollisionLines();
     this.#preview.destroy();
     // Closed for map work: the same manager (with its unsaved look, still shown on the map) opens again
     if ( options?.mapWork ) return;
+    this.discard();
+    discardOtherViews(this);
+  }
+
+  /** The window was closed for good: its unsaved look leaves the map, and the manager is let go. */
+  discard() {
     this.#dropDraft();
-    ParticleManager.#instance = null;
+    if ( ParticleManager.#instance === this ) ParticleManager.#instance = null;
   }
 
   /* -------------------------------------------- */
@@ -808,6 +817,15 @@ export class ParticleManager extends HandlebarsApplicationMixin(ApplicationV2) {
     this.render();
   }
 
+  /** A row's box: add it to the selection, or take it out (the mouse-only Ctrl-click). */
+  static #onToggleRow(event, target) {
+    event.stopPropagation();
+    const id = target.closest("[data-token]").dataset.token;
+    const has = this.#selected.includes(id);
+    this.select(has ? this.#selected.filter(x => x !== id) : [...this.#selected, id]);
+    this.render();
+  }
+
   static #onSelectAll() {
     const ctx = this.element.querySelectorAll(".kpm-row:not([hidden])");
     this.select([...ctx].map(r => r.dataset.token));
@@ -1073,3 +1091,5 @@ export class ParticleManager extends HandlebarsApplicationMixin(ApplicationV2) {
     this.render();
   }
 }
+
+registerView("scene", ParticleManager);

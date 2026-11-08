@@ -166,11 +166,13 @@ globalThis.foundry = {
           this.id = options.id ?? new.target.DEFAULT_OPTIONS?.id;
           this.position = {left: 50, top: 40, width: 900, height: 640, ...(options.position ?? {})};
         }
-        render() { this.rendered = true; return this; }
+        render(options = {}) { this.rendered = true; if ( options.position ) this.setPosition(options.position); return this; }
         async minimize() { this.minimized = true; } async maximize() { this.minimized = false; }
-        setPosition(p = {}) { Object.assign(this.position, p); return this.position; }
+        // (Like Foundry's: a window that isn't drawn has no element to place or raise)
+        setPosition(p = {}) { if ( !this.rendered ) throw new TypeError("setPosition on a closed window"); Object.assign(this.position, p); return this.position; }
         async close(options = {}) { this.rendered = false; this._onClose(options); return this; }
-        _onClose() {} async _onRender() {} async _onFirstRender() {} bringToFront() {}
+        _onClose() {} async _onRender() {} async _onFirstRender() {}
+        bringToFront() { if ( !this.rendered ) throw new TypeError("bringToFront on a closed window"); }
       },
       HandlebarsApplicationMixin: B => class extends B {},
       DialogV2: {confirm: async () => true}
@@ -721,10 +723,15 @@ ok(!scene.tokens.some(t => t.getFlag(MOD, "particle")) && !hero.getFlag(MOD, "au
 /* ---------------- Hub registration ---------------- */
 {
   const {Registry} = await import(pathToFileURL(MODS + "kostis-flying-paths/scripts/registry.js").href);
-  ok(Registry.submodules.has(MOD) && ["kpeStudio", "kpePlace", "kpeEmitter", "kpeCast", "kpeClear"].every(t => Registry.tools.has(t)), "the module registers with the hub and adds its map tools");
+  ok(Registry.submodules.has(MOD) && ["kpeWindow", "kpePlace", "kpeEmitter", "kpeCast", "kpeWallShape", "kpeMold", "kpeCollision", "kpeClear"].every(t => Registry.tools.has(t))
+    && !["kpeStudio", "kpeManager", "kpeWalls"].some(t => Registry.tools.has(t)), "the module registers with the hub: one button for its window, then its map tools");
   const {KfpLayer} = await import(pathToFileURL(MODS + "kostis-flying-paths/scripts/layer.js").href);
   const ctl = KfpLayer.prepareSceneControls();
-  ok(ctl.tools.kpePlace && ctl.tools.kpeStudio.button, "they appear in the shared scene controls");
+  ok(ctl.tools.kpePlace && ctl.tools.kpeWindow.button, "they appear in the shared scene controls");
+  const tips = ["kpeWindow", "kpePlace", "kpeCast", "kpeEmitter", "kpeWallShape", "kpeMold", "kpeCollision", "kpeClear"].map(n => ctl.tools[n].toolclip);
+  ok(tips.every(t => t?.heading && t.items?.length), "every one has a hover card saying what it does (made from its guide)");
+  ok(ctl.tools.kpeMold.toolclip.items.some(i => /cross/.test(i.heading)) && ctl.tools.kpeCollision.toolclip.items.some(i => /first point/.test(i.heading)),
+    "(with every click, drag and right-click)");
   const before2 = scene.tokens.size;
   const {State} = await imp("state.js");
   State.select("particles", "builtin-frost-orb");
@@ -737,7 +744,7 @@ ok(!scene.tokens.some(t => t.getFlag(MOD, "particle")) && !hero.getFlag(MOD, "au
 {
   const hb = {eq: (a, b) => a === b, not: v => !v, or: (...a) => a.slice(0, -1).some(Boolean)};
   for ( const [k, f] of Object.entries(hb) ) Handlebars.registerHelper(k, f);
-  for ( const part of ["wall-editor", "outline-tools", "collision-tools"] ) {
+  for ( const part of ["wall-editor", "outline-tools", "collision-tools", "views", "help"] ) {
     Handlebars.registerPartial(`modules/kostis-particle-effects/templates/${part}.hbs`, readFileSync(ROOT + `templates/${part}.hbs`, "utf8"));
   }
   const tpl = Handlebars.compile(readFileSync(ROOT + "templates/studio.hbs", "utf8"));
@@ -1825,16 +1832,44 @@ const kaaApi = () => modules[KAA].api;
   const {sceneWalls} = await imp("effect-walls.js");
   for ( const App of [ParticleStudio, ParticleManager, WallManager] ) App.instance?._onClose({});
   // Size and place
-  store["kostis-windows"] = JSON.stringify({"kpe-studio": {left: 12, top: 34, width: 640, height: 500}, "kpe-manager": {width: "junk"}});
-  const studio = ParticleStudio.open();
-  ok(studio.position.width === 640 && studio.position.left === 12 && studio.position.height === 500, "a window opens where and as big as it was left");
-  const manager = ParticleManager.open();
-  ok(manager.position.width === 900, "(junk is ignored)");
-  studio.setPosition({width: 700});
-  win.savePosition(studio);
-  ok(JSON.parse(store["kostis-windows"])["kpe-studio"].width === 700, "a resized window remembers its new size");
-  studio._onClose({});
-  ok(JSON.parse(store["kostis-windows"])["kpe-studio"].width === 700, "(also when it closes)");
+  store["kostis-windows"] = JSON.stringify({"kpe-window": {left: 12, top: 34, width: "junk", height: 500}});
+  const junk = ParticleStudio.open();
+  ok(junk.position.width === 900 && junk.position.left === 12, "(junk is ignored)");
+  junk._onClose({});
+  store["kostis-windows"] = JSON.stringify({"kpe-window": {left: 12, top: 34, width: 640, height: 500}});
+  const studio = api.openWindow({view: "library"});
+  ok(studio.position.width === 640 && studio.position.left === 12 && studio.position.height === 500, "the window opens where and as big as it was left");
+  // One window, three views: switching hands over the place and size (and keeps what you were doing in each)
+  studio.setPosition({width: 700, left: 30});
+  const manager = api.openWindow({view: "scene"});
+  ok(!studio.rendered && manager.rendered && (manager.position.width === 700) && (manager.position.left === 30) && (ParticleStudio.instance === studio),
+    "switching to Scene particles shows it in the studio's place, and the studio waits as it was");
+  ok(api.openWindow() === manager && !studio.rendered, "the window opens on the view last used");
+  const walls = api.openWindow({view: "walls"});
+  ok(walls.rendered && !manager.rendered && (walls.position.width === 700), "and Effect walls the same");
+  game.user = worldPlayer;
+  ok(win.viewsContext("library").every(v => v.key !== "walls"), "(players have no Effect walls view)");
+  game.user = me;
+  win.savePosition(walls, win.WINDOW_KEY);
+  ok(JSON.parse(store["kostis-windows"])["kpe-window"].width === 700, "a resized window remembers its new size (one place for all views)");
+  for ( const App of [ParticleStudio, ParticleManager, WallManager] ) App.instance?._onClose({});
+  ok(JSON.parse(store["kostis-windows"])["kpe-window"].width === 700, "(also when it closes)");
+  const s2 = api.openWindow({view: "library"});
+  const m2 = api.openWindow({view: "scene"});
+  m2.setPosition({left: 88});
+  let back;
+  try {
+    back = api.openWindow({view: "library"});
+  } catch(err) {
+    back = err;
+  }
+  ok((back === s2) && s2.rendered && !m2.rendered && (s2.position.left === 88),
+    "switching back to a view left earlier shows it again, in the window's place");
+  await s2.close();
+  ok(!ParticleStudio.instance && !ParticleManager.instance && (JSON.parse(store["kostis-windows"])["kpe-window"].left === 88),
+    "closing the window lets go of the views kept behind it (their unsaved previews leave the map), and keeps its place");
+  const {HistoryPanel} = await import(pathToFileURL(MODS + "kostis-flying-paths/scripts/history-panel.js").href);
+  ok(typeof kfp.openHistory === "function" && typeof HistoryPanel.open === "function", "the History button opens the hub's list of steps");
   // Placing on the map closes the window (the whole map is free)
   const st = ParticleStudio.open();
   st.rendered = true;
@@ -2239,6 +2274,138 @@ const kaaApi = () => modules[KAA].api;
   h.deactivate();
   await api.despawn([id]);
   await settle();
+  kfp.history.clear();
+}
+
+/* ---------------- Mouse alone: guides, snapping, walls point by point, drag and drop, dnd5e ---------------- */
+{
+  const {sceneWalls, trackOf} = await imp("effect-walls.js");
+  kfp.history.clear();
+  const overlay = new Display();
+  canvas.kfpHub = {overlay: () => overlay};
+  const settle = () => new Promise(r => setTimeout(r, 30));
+  // Snapping: to wall ends first, then the grid; Shift (or the guide's switch) for the opposite
+  const {snapPoint} = await imp("snap.js");
+  await scene.createEmbeddedDocuments("Wall", [{c: [7005, 7003, 7300, 7003]}]);
+  let s = snapPoint({x: 7010, y: 7010});
+  ok(s.snapped === "wall" && s.x === 7005 && s.y === 7003, "a point near a wall's end snaps to it");
+  ok(!snapPoint({x: 7010, y: 7010}, {event: {shiftKey: true}}).snapped, "Shift draws freely");
+  s = snapPoint({x: 12142, y: 12146});
+  ok(s.snapped === "grid" && s.x === 12150 && s.y === 12150, "near a grid point it snaps to the grid");
+  ok(!snapPoint({x: 12080, y: 12020}).snapped, "far from both, it stays where it is");
+  settings.set(`${MOD}.snap`, false);
+  ok(!snapPoint({x: 7010, y: 7010}).snapped && snapPoint({x: 7010, y: 7010}, {event: {shiftKey: true}}).snapped === "wall",
+    "with snapping switched off in the guide, points are free (and Shift snaps for a moment)");
+  settings.set(`${MOD}.snap`, true);
+
+  // Every tool's guide: what each click does, and buttons for all of it
+  const {MoldTool} = await imp("mold-tool.js");
+  const {CollisionTool} = await imp("collision-tool.js");
+  const {WallShapeTool} = await imp("wall-tools.js");
+  const mh = MoldTool.help();
+  ok(mh.lines.length >= 9 && mh.actions.some(a => /Centre/.test(a.label)) && mh.options.some(o => /Snap/.test(o.label)) && mh.actions.every(a => a.disabled),
+    "the Mold tool's guide: every click and drag, with buttons (off until a particle is picked) and the snap switch");
+  const ffId = (await api.spawn("Force field", {x: 8500, y: 8500}))[0];
+  CollisionTool.handlers.activate();
+  CollisionTool.handlers.click({}, {x: 8500, y: 8500});
+  CollisionTool.handlers.click({}, {x: 8480, y: 8480});
+  let ch = CollisionTool.help();
+  ok(/Drawing a line: 1 point/.test(ch.status) && ch.actions.map(a => a.label).join() === "Finish the line,Close it into a ring,Cancel the line"
+    && ch.actions[0].disabled, "while a line is drawn, the guide offers Finish, Close and Cancel (Finish once it has two points)");
+  CollisionTool.cancel();
+  ch = CollisionTool.help();
+  ok(!/Drawing/.test(ch.status) && ch.actions.some(a => /Ring round its body/.test(a.label)), "Cancel drops it; the guide offers rings to start from");
+  await ch.actions.find(a => /Ring round its body/.test(a.label)).run();
+  ok(normalizePreset(scene.tokens.get(ffId).flags[MOD].particle.preset).collision?.lines[0].closed, "(and its buttons work)");
+  CollisionTool.handlers.deactivate();
+  await api.despawn([ffId]);
+
+  // Draw a line (the Collision tab): the click redraws the app, and the redrawn preview starts the line
+  {
+    const {CollisionControls} = await imp("collision-editor.js");
+    const fake = () => ({attrs: {}, children: [], classList: {s: new Set(), add(c) { this.s.add(c); }, remove(c) { this.s.delete(c); },
+      toggle(c, on) { if ( on ) this.s.add(c); else this.s.delete(c); }}, setAttribute(k, v) { this.attrs[k] = v; },
+      append(...c) { this.children.push(...c); }, replaceChildren() { this.children = []; }, addEventListener() {}, remove() {}});
+    const doc0 = globalThis.document;
+    globalThis.document = {...doc0, createElementNS: () => fake()};
+    let refreshes = 0;
+    const cc = new CollisionControls({get: () => null, set: () => {}, preset: () => null, refresh: () => refreshes++});
+    const host = fake();
+    cc.attach(host);
+    ok(cc.action("colDraw") && cc.drawing, "Draw a line: the buttons show the line being drawn");
+    cc.attach(host);
+    ok(cc.editor?.drawing && cc.drawing && (refreshes === 1), "the redrawn preview starts the line (once)");
+    cc.editor.drawing.points.push({x: 0, y: 0});
+    cc.attach(host);
+    ok(cc.editor.drawing?.points.length === 1, "a redraw in the middle of a line keeps it");
+    cc.destroy();
+    globalThis.document = doc0;
+  }
+  {
+    const {State} = await imp("state.js");
+    const refresh0 = kfp.guide.refresh;
+    let n = 0;
+    kfp.guide.refresh = () => n++;
+    State.select("particles", "builtin-frost-orb");
+    State.useDraft("particles", null);
+    kfp.guide.refresh = refresh0;
+    ok(n === 2, "picking another particle (or editing one) redraws the map tool's guide, which names it");
+  }
+
+  // Walls point by point (the mouse alone: no Ctrl-chaining)
+  ok(WallShapeTool.start("Thorn hedge", "points") && /Point by point/.test(WallShapeTool.help().status), "Draw walls: point by point");
+  const wh = WallShapeTool.handlers;
+  for ( const p of [[8000, 8000], [8300, 8000], [8300, 8200]] ) wh.click({}, {x: p[0], y: p[1]});
+  ok(WallShapeTool.help().actions.map(a => a.label).join() === "Finish here,Close into a room,Cancel", "the guide offers Finish, Close and Cancel");
+  const before = scene.walls.size;
+  await wh.click({}, {x: 8003, y: 8002});
+  ok(scene.walls.size === before + 3 && sceneWalls(scene).some(w => (w.name === "Thorn hedge") && trackOf(w, scene)?.track.closed),
+    "clicking the first point closes the walls into a room, with the effect on them");
+  for ( const p of [[9000, 9000], [9200, 9000]] ) wh.click({}, {x: p[0], y: p[1]});
+  await wh.doubleClick({}, {x: 9200, y: 9000});
+  ok(scene.walls.size === before + 4, "double-click (or right-click) finishes an open run of walls");
+  WallShapeTool.handlers.deactivate();
+
+  // Dragging from the studio onto the map
+  const {dropItem, onDropCanvasData, wallsForDrop} = await imp("drop.js");
+  ok(onDropCanvasData(null, {type: "Item"}) === undefined, "things that aren't the studio's are left to Foundry");
+  const n0 = scene.tokens.size;
+  ok(onDropCanvasData(null, {type: "KpeItem", tab: "particles", id: "builtin-frost-orb", x: 9100, y: 9100}) === false, "a studio card is ours");
+  await settle();
+  const placed = scene.tokens.contents.at(-1);
+  ok(scene.tokens.size === n0 + 1 && placed.getFlag(MOD, "particle").preset.id === "builtin-frost-orb" && near(placed.x + (placed.width * 50), 9100, 1e-6),
+    "a particle dropped on the map is placed there");
+  const [hero] = await scene.createEmbeddedDocuments("Token", [{name: "Hero", x: 9300, y: 9300, width: 1, height: 1}]);
+  await dropItem({tab: "emitters", id: "builtin-magic-dust"}, {x: 9350, y: 9350});
+  ok(Object.keys(hero.flags[MOD]?.emitters ?? {}).length === 1, "an emitter dropped on a token is attached to it");
+  const n1 = scene.tokens.size;
+  await dropItem({tab: "effects", id: "builtin-portal"}, {x: 9700, y: 9700});
+  ok(scene.tokens.size > n1, "an effect that appears on a spot is cast where it is dropped");
+  const room = await scene.createEmbeddedDocuments("Wall", [[0, 0, 400, 0], [400, 0, 400, 300], [400, 300, 0, 300], [0, 300, 0, 0]]
+    .map(c => ({c: c.map(v => v + 11000)})));
+  const [door] = await scene.createEmbeddedDocuments("Wall", [{c: [11100, 11300, 11200, 11300], door: 1}]);
+  ok(wallsForDrop(scene, room[0]).length === 4 && wallsForDrop(scene, door).length === 1, "a wall style goes on the wall it lands on and every wall joined to it (a door on its own)");
+  await dropItem({tab: "walls", id: "builtin-pulsing-ward"}, {x: 11200, y: 11004});
+  ok(room.every(w => w.getFlag(MOD, "wallEffect")) && !door.getFlag(MOD, "wallEffect"), "dropped on a room's wall, it goes round the room");
+
+  // dnd5e: using an item plays its effect
+  const D = await imp("dnd5e.js");
+  const item = (name, flag) => ({name, getFlag: () => flag});
+  ok(D.effectForItem(item("Fireball"))?.id === "builtin-fireball" && !D.effectForItem(item("Fireball", "none"))
+    && D.effectForItem(item("Anything", "builtin-magic-missile"))?.id === "builtin-magic-missile" && !D.effectForItem(item("Cure Wounds")),
+    "an item plays the effect it names, or by default the one with its own name (none: nothing)");
+  const circle = D.templatePoint({x: 100, y: 200, t: "circle", distance: 20});
+  const cone = D.templatePoint({x: 100, y: 200, t: "cone", distance: 10, direction: 0});
+  ok(circle.x === 100 && circle.y === 200 && near(cone.x, 200, 1e-6) && cone.y === 200, "its area: a circle's middle, the middle of a cone");
+  settings.set(`${MOD}.castOnUse`, true);
+  const n2 = scene.tokens.size;
+  await D.onUseActivity({item: {...item("Open a portal"), actor: {token: hero}}}, {}, {templates: [[{x: 9900, y: 9900, t: "circle", distance: 10}]]});
+  ok(scene.tokens.size > n2 && scene.tokens.contents.slice(n2).some(t => near(t.x + (t.width * 50), 9900, 1)), "using an item plays its effect on the area it placed");
+  settings.set(`${MOD}.castOnUse`, false);
+  const n3 = scene.tokens.size;
+  await D.onUseActivity({item: {...item("Open a portal"), actor: {token: hero}}}, {}, {templates: [{x: 9900, y: 9900, t: "circle", distance: 10}]});
+  ok(scene.tokens.size === n3, "(not when the world setting is off)");
+  await api.clearScene();
   kfp.history.clear();
 }
 

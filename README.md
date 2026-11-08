@@ -131,13 +131,34 @@ room's walls and you have a sealed room.
 with its own star, on Foundry walls round its glyph band (molded or round). Its walls are selected at once: drag their
 ends over the walls of a room, or change their kind to make the seal stop movement. Ctrl+Z brings the rune circle back.
 
-## The studio
+## The window
 
-Open it from the *Kostis's Flying Paths* scene controls (wand icon), the hub launcher, or a keybinding. Like the
-manager and the effect walls manager, it can be resized down to a small window (drag its bottom-right corner; it
+One window holds everything: the **Studio**, **Scene particles** and **Effect walls**, switched with the buttons at its
+top (each view keeps what you were doing). Open it from the *Kostis's Flying Paths* scene controls (wand icon), the
+hub launcher, or a keybinding. **Help** at its top explains the view you are in; **History** lists every step you can
+undo (click one to undo back to it). It can be resized down to a small window (drag its bottom-right corner; it
 rearranges as it narrows) and opens where and as big as you left it. When you place something on the map from it, or
 draw walls, it closes so the whole map is yours; open it again from the controls and it is as you left it, unsaved
-edits included. Browse by category, pick anything, change it with the sliders and colour pickers while the preview updates live (and, for particles, mold its outline by hand).
+edits included.
+
+## Everything with the mouse
+
+- **Tool guides**: while a map tool is in use, a panel at the bottom of the screen says what every click, drag and
+  right-click does, and has buttons for everything it can do (finish a line, close it, cancel, centre a particle, choose
+  another effect…) and its switches (snapping). Fold it away with its arrow; **Done** puts the tool away. Hovering a
+  tool in the controls shows the same card. Keys (Shift, Ctrl+Z) are only shortcuts.
+- **Drag from the studio onto the map**: a particle is placed where it lands; an emitter is attached to the token it
+  lands on (or placed there); an effect is cast from your selected token at the token it lands on (or on that spot);
+  a wall style goes onto the wall it lands on and every wall joined to it, a whole room (a door on its own).
+- **See it before you click**: the place and cast tools show the particle under the pointer, at its real size.
+- **Snapping**: points you draw on the map (collision lines, outline points, a particle's centre, walls) jump to
+  nearby wall ends, door edges and grid points (a ring shows where). Switch it off in the guide; Shift does the
+  opposite for a moment.
+- **Several at once**: tick the box on rows in Scene particles to pick several.
+
+## The studio
+
+The window's **Studio** view. Browse by category, pick anything, change it with the sliders and colour pickers while the preview updates live (and, for particles, mold its outline by hand and draw its collision).
 
 - **Save** keeps your changes. On a built-in look it changes the built-in itself, for this world, so everything that
   uses it (effects, new walls) uses your version; it is marked with a pen, and **Reset** brings back the original.
@@ -170,10 +191,8 @@ Everything this module does can be undone with **Ctrl+Z** (or the Undo buttons i
 
 | Tool | Does |
 |---|---|
-| Particle studio | Opens the studio. |
-| Scene particles | Opens the manager. |
-| Effect walls | Opens the effect walls manager (GM). |
-| Draw walls with an effect | Pick an effect and a shape, then drag a rectangle, a circle or freehand: real walls with the effect (GM). |
+| Particle Effects | Opens the window (the view last used). |
+| Draw walls with an effect | Pick an effect and a shape, then click point by point, or drag a rectangle, a circle or freehand: real walls with the effect (GM). |
 | Place particles | Click to place the selected particle as a token (Shift snaps to the grid). |
 | Mold | Click a particle, then drag its outline's points or its centre (see *Molding*). |
 | Collision | Click a particle, then draw its collision lines right where it stands (see *Collision*). |
@@ -218,6 +237,14 @@ KPE.openWalls();
 ```
 
 Hook: `kostis-particle-effects.cast` fires after a cast with `{effect, cast, tokens, caster, targets}`.
+
+## dnd5e: effects when items are used
+
+On a dnd5e world, using an item (casting a spell, making an attack) plays its particle effect from its owner's
+token, at your targets; effects that appear on a spot appear on the area the item places. Each item chooses its
+effect in its sheet (**Details** tab, *Particle effect*); by default it plays the effect with its own name (a spell
+called *Fireball* plays *Fireball*), and *None* turns it off for that item. The world setting *Play effects when
+items are used* turns it off everywhere. Players need *Players can cast effects* on.
 
 ## Settings
 

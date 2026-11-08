@@ -22,6 +22,11 @@ import {SETTING_ACTOR, repairParticleActor} from "./ownership.js";
 import {ParticleDisplay} from "./display.js";
 import {ParticleObstacles} from "./obstacles.js";
 import {WallPainter, addWallConfigField, addWallControls} from "./wall-tools.js";
+import {showView} from "./window-ui.js";
+import {onDropCanvasData} from "./drop.js";
+import {registerDnd5e} from "./dnd5e.js";
+import {SETTING_SNAP} from "./snap.js";
+import {SETTING_PLACE_SNAP} from "./tools.js";
 
 /** Resolve token references (tokens, documents, ids) on the viewed scene. */
 function docsOf(tokens) {
@@ -54,11 +59,14 @@ const api = {
   particles: () => Library.all("particles"),
   emitters: () => Library.all("emitters"),
   effects: () => Library.all("effects"),
-  openStudio: options => ParticleStudio.open(options),
-  /** The manager for every particle on the scene (optionally focused on some tokens). */
-  openManager: options => ParticleManager.open(options),
-  /** The manager for every effect wall on the scene. */
-  openWalls: options => WallManager.open(options),
+  /** The Particle Effects window, on one of its views (the last one used when none is given): library, scene, walls. */
+  openWindow: ({view, ...options}={}) => showView(view, options),
+  /** The window's studio view. */
+  openStudio: options => showView("library", options),
+  /** Its view of every particle on the scene (optionally focused on some tokens, on a tab). */
+  openManager: options => showView("scene", options),
+  /** Its view of every effect wall on the scene. */
+  openWalls: options => showView("walls", options),
   /**
    * Effect walls: looks painted along animator paths.
    * @example KPE.walls.draw("Wall of fire", {tool: "freehand"})
@@ -225,27 +233,33 @@ Hooks.once("init", () => {
       EffectWalls.sync();
     }
   });
+  // The map tools' guide switches (this browser): points snap to walls and the grid; places to the middle of a square
+  game.settings.register(MODULE_ID, SETTING_SNAP, {scope: "client", config: false, type: Boolean, default: true});
+  game.settings.register(MODULE_ID, SETTING_PLACE_SNAP, {scope: "client", config: false, type: Boolean, default: false});
+  // dnd5e: using an item plays its effect
+  registerDnd5e();
   game.keybindings.register(MODULE_ID, "openStudio", {
     name: "KPE.Keybindings.OpenStudio", editable: [],
     onDown: () => {
-      ParticleStudio.open();
+      showView("library");
       return true;
     }
   });
   foundry.applications.handlebars.loadTemplates([`modules/${MODULE_ID}/templates/studio.hbs`,
     `modules/${MODULE_ID}/templates/manager.hbs`, `modules/${MODULE_ID}/templates/walls.hbs`,
-    `modules/${MODULE_ID}/templates/wall-editor.hbs`, `modules/${MODULE_ID}/templates/outline-tools.hbs`]);
+    `modules/${MODULE_ID}/templates/wall-editor.hbs`, `modules/${MODULE_ID}/templates/outline-tools.hbs`,
+    `modules/${MODULE_ID}/templates/collision-tools.hbs`, `modules/${MODULE_ID}/templates/views.hbs`, `modules/${MODULE_ID}/templates/help.hbs`]);
 });
 
 Hooks.once("kostisFlyingPaths.register", kfp => {
   kfp.registerSubmodule({
     id: MODULE_ID,
-    open: () => ParticleStudio.open(),
+    open: () => showView("library"),
     actions: [
-      {label: "Scene particles", icon: "fa-solid fa-list-check", run: () => ParticleManager.open()},
-      {label: "Effect walls", icon: "fa-solid fa-road-barrier", visible: () => game.user.isGM, run: () => WallManager.open()},
-      {label: "Effects", icon: "fa-solid fa-wand-magic-sparkles", run: () => ParticleStudio.open({tab: "effects"})},
-      {label: "Emitters", icon: "fa-solid fa-fire-flame-curved", run: () => ParticleStudio.open({tab: "emitters"})}
+      {label: "Scene particles", icon: "fa-solid fa-list-check", run: () => showView("scene")},
+      {label: "Effect walls", icon: "fa-solid fa-road-barrier", visible: () => game.user.isGM, run: () => showView("walls")},
+      {label: "Effects", icon: "fa-solid fa-wand-magic-sparkles", run: () => showView("library", {tab: "effects"})},
+      {label: "Emitters", icon: "fa-solid fa-fire-flame-curved", run: () => showView("library", {tab: "emitters"})}
     ]
   });
   registerTools(kfp);
@@ -301,7 +315,7 @@ function patchDoubleClick() {
   const proto = foundry.canvas.placeables.Token.prototype;
   const handle = function(wrapped, user, event) {
     if ( this.document?.getFlag(MODULE_ID, FLAG_PARTICLE) && !this.isPreview ) {
-      if ( this.layer?.active ) ParticleManager.open({tokens: [this.id]});
+      if ( this.layer?.active ) showView("scene", {tokens: [this.id]});
       return false;
     }
     return wrapped(user, event);
@@ -329,12 +343,12 @@ Hooks.on("renderTokenHUD", (hud, html) => {
   const btn = document.createElement("button");
   btn.type = "button";
   btn.className = "control-icon kpe-hud-btn";
-  btn.dataset.tooltip = game.i18n.localize("KPE.Tools.Manager");
+  btn.dataset.tooltip = game.i18n.localize("KPE.Hud.Open");
   btn.innerHTML = '<i class="fa-solid fa-wand-sparkles" inert></i>';
   btn.addEventListener("click", event => {
     event.preventDefault();
     event.stopPropagation();
-    ParticleManager.open({tokens: [doc.id]});
+    showView("scene", {tokens: [doc.id]});
   });
   col.appendChild(btn);
 });
@@ -440,6 +454,9 @@ Hooks.on("updateToken", (doc, changed) => {
   if ( touches(changed) ) return ParticleObstacles.schedule(doc.parent);
   if ( doc.getFlag(MODULE_ID, FLAG_PARTICLE) && SHAPE_KEYS.some(k => k in changed) ) ParticleObstacles.schedule(doc.parent);
 });
+
+// Studio cards dragged onto the map are used there
+Hooks.on("dropCanvasData", onDropCanvasData);
 
 // Effects on Foundry's walls: tools in the Walls controls, a field in each wall's settings, and the walls you draw
 // while painting get the effect
