@@ -84,16 +84,6 @@ export function shapeSamplePoints(doc, {data, preset=presetOf(doc)}={}) {
   return out.map(p => toWorld(f, p));
 }
 
-/**
- * Where an obstacle's walls go: round the solid part of the look (the edge of its body, at its size), as closed loops
- * on the map.
- * @returns {{x: number, y: number}[][]}
- */
-export function obstacleLoops(doc, {data, preset=presetOf(doc)}={}) {
-  if ( !preset ) return [];
-  return shapeLoops(doc, Math.min(1, Math.max(0.3, preset.look.size)), {data, preset});
-}
-
 /** Fields of outlines worked out lately (an obstacle that moves keeps its shape). */
 const fields = new Map();
 

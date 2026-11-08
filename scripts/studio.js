@@ -2,7 +2,8 @@
 
 import {ANIMATOR_ID, HUB_ID, MODULE_ID, MODULE_TITLE} from "./const.js";
 import {KINDS} from "./shader.js";
-import {CATEGORIES, LOOK_FIELDS, OBSTACLES, PALETTE_PRESETS, TOKEN_LAYERS, TOKEN_SEEN, normalizePreset} from "./presets.js";
+import {CATEGORIES, LOOK_FIELDS, PALETTE_PRESETS, TOKEN_LAYERS, TOKEN_SEEN, normalizePreset} from "./presets.js";
+import {CollisionControls} from "./collision-editor.js";
 import {AREAS, BEHAVIORS, BLENDS, EMITTER_FIELDS, normalizeEmitter} from "./emitter-presets.js";
 import {ANCHORS, LIFETIMES, SPAWN_AT, normalizeEffect} from "./effect-presets.js";
 import {EFFECT_OWNERS} from "./ownership.js";
@@ -24,7 +25,7 @@ import {ChoiceGuard, closeForMapWork, rememberPosition, savePosition, savedPosit
 const {ApplicationV2, HandlebarsApplicationMixin, DialogV2} = foundry.applications.api;
 
 const LOOK_GROUPS = [
-  {label: "Shape", keys: ["size", "shape"]},
+  {label: "Body", keys: ["size", "shape"]},
   {label: "Pattern", keys: ["scale", "detail", "warp", "veins"]},
   {label: "Motion", keys: ["swirl", "spin", "pulse", "pulseRate"]},
   {label: "Light", keys: ["glow", "core", "rim", "sparkle", "alpha"]}
@@ -43,6 +44,14 @@ const TAB_CATEGORIES = {
   walls: {walls: {label: "Wall styles", icon: "fa-solid fa-road-barrier"}, mine: {label: "My walls", icon: "fa-solid fa-bookmark"}}
 };
 const NORMALIZE = {particles: normalizePreset, emitters: normalizeEmitter, effects: normalizeEffect, walls: normalizeWallPreset};
+/** The particle editor's parts (like the manager's tabs). */
+const PARTS = {
+  look: {label: "Look", icon: "fa-solid fa-palette", hint: "Its kind, colours and pattern"},
+  shape: {label: "Shape", icon: "fa-solid fa-draw-polygon", hint: "Its outline, drawn by hand, and its centre"},
+  collision: {label: "Collision", icon: "fa-solid fa-road-barrier", hint: "Lines nothing passes through (real walls on the map)"},
+  seen: {label: "Seen", icon: "fa-solid fa-eye", hint: "Drawing order and who sees it"},
+  token: {label: "Token", icon: "fa-solid fa-user", hint: "Size, turning and light"}
+};
 const selectOptions = (record, value) => Object.entries(record).map(([k, v]) => ({value: k, label: v.label ?? v, selected: k === value}));
 const fmt = (v, step) => (step >= 1 ? String(Math.round(v)) : Number(v).toFixed(step >= 0.1 ? 1 : 2));
 
@@ -88,6 +97,15 @@ export class ParticleStudio extends HandlebarsApplicationMixin(ApplicationV2) {
       moldMirror: ParticleStudio.#onMold,
       moldCentre: ParticleStudio.#onMold,
       moldReset: ParticleStudio.#onMold,
+      partTab: ParticleStudio.#onPart,
+      colToggle: ParticleStudio.#onCollision,
+      colDraw: ParticleStudio.#onCollision,
+      colFinish: ParticleStudio.#onCollision,
+      colEdge: ParticleStudio.#onCollision,
+      colOutline: ParticleStudio.#onCollision,
+      colClear: ParticleStudio.#onCollision,
+      colClose: ParticleStudio.#onCollision,
+      colRemove: ParticleStudio.#onCollision,
       addLayer: ParticleStudio.#onAddLayer,
       shapeMotion: ParticleStudio.#onShapeMotion,
       removeLayer: ParticleStudio.#onRemoveLayer
@@ -132,6 +150,17 @@ export class ParticleStudio extends HandlebarsApplicationMixin(ApplicationV2) {
   #motionWatch = null;
 
   #settingHooks = [];
+
+  /** The particle editor's part being shown (look, shape, collision, seen, token). */
+  #part = "look";
+
+  /** The particle's collision lines, drawn over the preview in its Collision part. */
+  #collision = Object.assign(new CollisionControls({
+    get: () => this.#current("particles")?.collision ?? null,
+    set: (collision, final) => this.#setCollision(collision, final),
+    preset: () => this.#current("particles"),
+    refresh: () => this.render()
+  }), {active: true});
 
   /** Molding the particle's outline by hand, over the preview. */
   #mold = new MoldControls({
@@ -233,13 +262,15 @@ export class ParticleStudio extends HandlebarsApplicationMixin(ApplicationV2) {
         kinds: selectOptions(KINDS, item.kind),
         palette: item.palette.map((c, i) => ({i, value: c})),
         palettes: Object.entries(PALETTE_PRESETS).map(([key, colors]) => ({key, colors, gradient: `linear-gradient(90deg, ${colors.join(", ")})`})),
+        part: this.#part,
+        parts: Object.entries(PARTS).map(([key, p]) => ({key, ...p, active: key === this.#part})),
         outline: outlineToolsContext(item.outline, this.#mold.molding),
+        collision: this.#collision.context(),
         groups: LOOK_GROUPS.map(g => ({label: g.label,
           fields: g.keys.map(k => ({...this.#slider(item.look, k, LOOK_FIELDS[k]), key: `look.${k}`}))})),
         token: item.token,
         layers: selectOptions(TOKEN_LAYERS, item.token.layer),
         seen: selectOptions(TOKEN_SEEN, item.token.seen),
-        obstacles: selectOptions(OBSTACLES, item.token.obstacle),
         lightAnimations: ["none", "pulse", "torch", "flame", "wave", "fog", "energy"].map(v => ({value: v, label: v, selected: v === item.token.light.animation}))
       };
     }
@@ -288,7 +319,10 @@ export class ParticleStudio extends HandlebarsApplicationMixin(ApplicationV2) {
     await super._onRender(context, options);
     this.#preview.mount(this.element.querySelector("[data-preview]"));
     this.#showPreview();
-    this.#mold.attach(this.#tab === "particles" ? this.element.querySelector("[data-preview]") : null);
+    const particles = this.#tab === "particles";
+    // One editor over the preview: the outline's points in Shape, the collision lines in Collision
+    this.#mold.attach(particles && (this.#part === "shape") ? this.element.querySelector("[data-preview]") : null);
+    this.#collision.attach(particles && (this.#part === "collision") ? this.element.querySelector("[data-preview]") : null);
   }
 
   /** @override */
@@ -327,6 +361,7 @@ export class ParticleStudio extends HandlebarsApplicationMixin(ApplicationV2) {
     for ( const [name, id] of this.#settingHooks ) Hooks.off(name, id);
     this.#settingHooks = [];
     this.#mold.destroy();
+    this.#collision.destroy();
     this.#preview.destroy();
     // Closed for map work: the same studio (with its unsaved edits) opens again
     if ( !options?.mapWork ) ParticleStudio.#instance = null;
@@ -344,7 +379,7 @@ export class ParticleStudio extends HandlebarsApplicationMixin(ApplicationV2) {
   /** Read a form control into the draft. */
   #read(el) {
     const item = this.#current();
-    if ( !item || !el.name || (el.name === "search") || (el.name === "moldShape") ) return false;
+    if ( !item || !el.name || (el.name === "search") || (el.name === "moldShape") || el.name.startsWith("col.") ) return false;
     if ( el.name === "wallTool" ) {
       this.#wallTool = el.value;
       return false;
@@ -387,6 +422,7 @@ export class ParticleStudio extends HandlebarsApplicationMixin(ApplicationV2) {
       if ( el.value ) this.#mold.shape(el.value);
       return;
     }
+    if ( el.name?.startsWith("col.stops.") ) return this.#collision.stops(Number(el.name.slice(10)), el.value);
     if ( !this.#read(el) ) return;
     if ( el.name === "kind" ) {
       // A new kind starts from that kind's look
@@ -395,6 +431,16 @@ export class ParticleStudio extends HandlebarsApplicationMixin(ApplicationV2) {
       this.#draft.particles.id = item.id;
     }
     this.render();
+  }
+
+  /** New collision lines for the particle being edited (saved with it). */
+  #setCollision(collision, final) {
+    const item = this.#current("particles");
+    if ( !item ) return;
+    item.collision = collision;
+    this.#dirty.particles = true;
+    this.element?.querySelector(".kpe-save")?.classList.add("kpe-dirty");
+    if ( final ) this.render();
   }
 
   /** A new outline for the particle being edited (shown at once; the app catches up when the gesture ends). */
@@ -462,6 +508,16 @@ export class ParticleStudio extends HandlebarsApplicationMixin(ApplicationV2) {
 
   static #onMold(_event, target) {
     if ( this.#mold.action(target.dataset.action) ) this.render();
+  }
+
+  static #onPart(_event, target) {
+    this.#part = target.dataset.part in PARTS ? target.dataset.part : "look";
+    this.#collision.selected = -1;
+    this.render();
+  }
+
+  static #onCollision(_event, target) {
+    if ( this.#collision.action(target.dataset.action, target) ) this.render();
   }
 
   static #onTab(_event, target) {

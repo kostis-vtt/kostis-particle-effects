@@ -16,8 +16,14 @@ The module got its own repository at version 1.3.0; the entries before it are su
   its shape (double-click the cross, or the manager's Centre on its shape).
 - Particles are drawn behind other tokens by default (or in front of them, if set).
 - A particle shows whenever any part of it is in view, not only its middle; or always, even through walls and fog.
-- A particle can be an obstacle: real walls round its edge stop movement, sight and light, or both, and follow it.
-  Sight and light are stopped like terrain walls: you see into it, and its own light gets out, but not through it.
+- Collision: draw lines on a particle that nothing passes through (only the parts you draw: the front of a shield, an
+  arch over a doorway), in the manager's and the studio's Collision tab or right on the map with the new Collision
+  tool. Each line stops movement, sight and light, or both; start from a ring round its body or its outline and cut
+  away the rest. The active GM keeps real walls along them as the particle moves, turns and grows. Sight and light are
+  stopped like terrain walls: you see into a ring, and the particle's own light gets out, but not through it.
+- The manager's editor has tabs for each part of a particle: Look, Shape (a bigger drawing area, the centre), Collision,
+  Seen (drawing order, opacity, who sees it), Control (who moves and changes it, its side), Token, Auras & emitters,
+  Motion, Lifetime. The studio's particle editor has the same parts.
 - dnd5e: particles no longer block creatures moving into or through their space (the system took them for creatures),
   and creatures no longer block particles.
 - Placing on the map or drawing walls closes the window instead of minimizing it; it opens again as you left it,

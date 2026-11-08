@@ -18,10 +18,9 @@ export function seenAlways(doc) {
   return rawPreset(doc)?.token?.seen === "always";
 }
 
-/** Is this token a particle that stands in the way of others? */
+/** Does this particle have collision lines (walls of its own, which it moves through)? */
 export function isObstacle(doc) {
-  const o = rawPreset(doc)?.token?.obstacle;
-  return !!o && (o !== "none");
+  return !!rawPreset(doc)?.collision?.lines?.length;
 }
 
 export class ParticleDisplay {

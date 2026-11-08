@@ -4,7 +4,7 @@
 
 import {ANIMATOR_ID, DEL, FLAG_AURAS, FLAG_EMITTERS, FLAG_PARTICLE, FLAG_SPAWN, HUB_ID, MODULE_ID, MODULE_TITLE, NO_HISTORY} from "./const.js";
 import {KINDS} from "./shader.js";
-import {LOOK_FIELDS, OBSTACLES, PALETTE_PRESETS, TOKEN_LAYERS, TOKEN_SEEN, normalizePreset} from "./presets.js";
+import {LOOK_FIELDS, PALETTE_PRESETS, TOKEN_LAYERS, TOKEN_SEEN, normalizePreset} from "./presets.js";
 import {normalizeAura} from "./auras.js";
 import {Library} from "./library.js";
 import {ParticleTokens} from "./tokens.js";
@@ -15,7 +15,9 @@ import {CONTROL_MODES, controlOf, setControl} from "./ownership.js";
 import {PLACE, copies, recreate, remember, removeTokens, restore, snapshot} from "./undo.js";
 import {MoldControls, outlineToolsContext} from "./outline-editor.js";
 import {particleToSeal} from "./seal.js";
-import {centreUpdate} from "./shape-frame.js";
+import {centreUpdate, frameOf, toWorld} from "./shape-frame.js";
+import {CollisionControls} from "./collision-editor.js";
+import {lineSegments, normalizeCollision} from "./collision.js";
 import {ChoiceGuard, closeForMapWork, rememberPosition, savePosition, savedPosition} from "./window-ui.js";
 
 const L = (key, data) => (data ? game.i18n.format(`KPE.Undo.${key}`, data) : game.i18n.localize(`KPE.Undo.${key}`));
@@ -23,22 +25,23 @@ const L = (key, data) => (data ? game.i18n.format(`KPE.Undo.${key}`, data) : gam
 const TOKEN_FIELDS = {
   size: ["width", "height", "x", "y"], lightRadius: ["light"], lightAlpha: ["light"], lightColor: ["light"], lightAnimation: ["light"],
   // (Kept in the particle's own flag, which every snapshot holds)
-  layer: [], seen: [], obstacle: []
+  layer: [], seen: []
 };
 /** Token settings that live in a particle's preset. */
-const PRESET_TOKEN_KEYS = ["layer", "seen", "obstacle"];
+const PRESET_TOKEN_KEYS = ["layer", "seen"];
 const selectOptions = (record, value) => Object.entries(record).map(([k, v]) => ({value: k, label: v, selected: k === value}));
 
-/** A look for one particle: the look's own, with the particle's own token settings (drawing order, who sees it, obstacle). */
+/** A look for one particle: the look's own, with the particle's own settings (drawing order, who sees it, collision). */
 function lookFor(preset, doc) {
-  const own = normalizePreset(doc.getFlag(MODULE_ID, FLAG_PARTICLE)?.preset ?? {}).token;
-  return normalizePreset({...preset, token: {...preset.token, ...Object.fromEntries(PRESET_TOKEN_KEYS.map(k => [k, own[k]]))}});
+  const own = normalizePreset(doc.getFlag(MODULE_ID, FLAG_PARTICLE)?.preset ?? {});
+  return normalizePreset({...preset, collision: own.collision,
+    token: {...preset.token, ...Object.fromEntries(PRESET_TOKEN_KEYS.map(k => [k, own.token[k]]))}});
 }
 
 const {ApplicationV2, HandlebarsApplicationMixin, DialogV2} = foundry.applications.api;
 
 const LOOK_GROUPS = [
-  {label: "Shape", keys: ["size", "shape"]},
+  {label: "Body", keys: ["size", "shape"]},
   {label: "Pattern", keys: ["scale", "detail", "warp", "veins"]},
   {label: "Motion", keys: ["swirl", "spin", "pulse", "pulseRate"]},
   {label: "Light", keys: ["glow", "core", "rim", "sparkle", "alpha"]}
@@ -102,6 +105,13 @@ export class ParticleManager extends HandlebarsApplicationMixin(ApplicationV2) {
       moldMirror: ParticleManager.#onMold,
       moldCentre: ParticleManager.#onCentre,
       moldReset: ParticleManager.#onMold,
+      colDraw: ParticleManager.#onCollision,
+      colFinish: ParticleManager.#onCollision,
+      colEdge: ParticleManager.#onCollision,
+      colOutline: ParticleManager.#onCollision,
+      colClear: ParticleManager.#onCollision,
+      colClose: ParticleManager.#onCollision,
+      colRemove: ParticleManager.#onCollision,
       makeSeal: ParticleManager.#onMakeSeal
     }
   };
@@ -161,6 +171,20 @@ export class ParticleManager extends HandlebarsApplicationMixin(ApplicationV2) {
     get: () => this.#lookDraft()?.outline ?? null,
     set: (outline, final) => this.#setOutline(outline, final)
   });
+
+  /**
+   * The selected particles' collision lines, drawn over the preview in the Collision tab. Changes apply at once (while
+   * a point is dragged, they show on the map for you only).
+   */
+  #collision = Object.assign(new CollisionControls({
+    get: () => this.#liveCollision ?? normalizePreset(this.#particles()[0]?.getFlag(MODULE_ID, FLAG_PARTICLE)?.preset ?? {}).collision,
+    set: (collision, final) => this.#setCollision(collision, final),
+    preset: () => this.#lookDraft(),
+    refresh: () => this.render()
+  }), {active: true});
+
+  /** Collision lines being dragged (not saved yet). */
+  #liveCollision = null;
 
   /** Ignore our own canvas selection changes. */
   #controlling = false;
@@ -327,16 +351,23 @@ export class ParticleManager extends HandlebarsApplicationMixin(ApplicationV2) {
     const parts = this.#particles();
     ctx.primary = {id: d0.id, name: d0.name};
     ctx.tabs = [
-      {key: "look", label: "Look", icon: "fa-solid fa-palette", disabled: !parts.length},
-      {key: "token", label: "Token", icon: "fa-solid fa-user"},
-      {key: "attach", label: "Auras & emitters", icon: "fa-solid fa-sun"},
-      {key: "motion", label: "Motion", icon: "fa-solid fa-route"},
-      {key: "life", label: "Lifetime", icon: "fa-solid fa-hourglass-half", disabled: !parts.length}
+      {key: "look", label: "Look", icon: "fa-solid fa-palette", hint: "Its kind, colours and pattern", disabled: !parts.length},
+      {key: "shape", label: "Shape", icon: "fa-solid fa-draw-polygon", hint: "Its outline, drawn by hand, and its centre", disabled: !parts.length},
+      {key: "collision", label: "Collision", icon: "fa-solid fa-road-barrier", hint: "Lines nothing passes through (real walls)", disabled: !parts.length},
+      {key: "seen", label: "Seen", icon: "fa-solid fa-eye", hint: "Drawing order, opacity, and who sees it"},
+      {key: "control", label: "Control", icon: "fa-solid fa-users", hint: "Who moves and changes it, and its side"},
+      {key: "token", label: "Token", icon: "fa-solid fa-user", hint: "Name, size, turning and light"},
+      {key: "attach", label: "Auras & emitters", icon: "fa-solid fa-sun", hint: "Auras and particle emitters it wears"},
+      {key: "motion", label: "Motion", icon: "fa-solid fa-route", hint: "Its animator motion"},
+      {key: "life", label: "Lifetime", icon: "fa-solid fa-hourglass-half", hint: "How long it stays", disabled: !parts.length}
     ];
-    // Looks and lifetimes are for particles only (a hero wearing an aura must never get a despawn timer)
-    if ( ["look", "life"].includes(this.#tab) && !parts.length ) this.#tab = "token";
+    // Looks, shapes, collision and lifetimes are for particles only (a hero wearing an aura must never get a despawn timer)
+    if ( ["look", "shape", "collision", "life"].includes(this.#tab) && !parts.length ) this.#tab = "token";
     for ( const t of ctx.tabs ) t.active = t.key === this.#tab;
     ctx.tab = this.#tab;
+    // Drawing tabs get a big preview to draw on
+    ctx.bigStage = ["shape", "collision"].includes(this.#tab) && parts.length > 0;
+    if ( this.#tab === "collision" ) ctx.collision = this.#collision.context();
 
     // Look
     const draft = this.#lookDraft();
@@ -373,8 +404,7 @@ export class ParticleManager extends HandlebarsApplicationMixin(ApplicationV2) {
     };
     if ( parts.length ) {
       const t = normalizePreset(parts[0].getFlag(MODULE_ID, FLAG_PARTICLE).preset).token;
-      Object.assign(ctx.token, {particle: true, layers: selectOptions(TOKEN_LAYERS, t.layer), seen: selectOptions(TOKEN_SEEN, t.seen),
-        obstacles: selectOptions(OBSTACLES, t.obstacle)});
+      Object.assign(ctx.token, {particle: true, layers: selectOptions(TOKEN_LAYERS, t.layer), seen: selectOptions(TOKEN_SEEN, t.seen)});
     }
 
     // Who controls them (GM, particles only)
@@ -444,7 +474,9 @@ export class ParticleManager extends HandlebarsApplicationMixin(ApplicationV2) {
       this.#preview.mount(el);
       if ( this.#draft ) this.#preview.showParticle(this.#draft);
     }
-    this.#mold.attach((this.#tab === "look") && context.look ? el : null);
+    this.#mold.attach((this.#tab === "shape") && context.look ? el : null);
+    this.#collision.attach((this.#tab === "collision") && context.bigStage ? el : null);
+    this.#drawCollision();
   }
 
   /** @override */
@@ -475,6 +507,8 @@ export class ParticleManager extends HandlebarsApplicationMixin(ApplicationV2) {
     super._onClose(options);
     savePosition(this);
     this.#mold.destroy();
+    this.#collision.destroy();
+    this.#clearCollisionLines();
     this.#preview.destroy();
     // Closed for map work: the same manager (with its unsaved look, still shown on the map) opens again
     if ( options?.mapWork ) return;
@@ -524,6 +558,7 @@ export class ParticleManager extends HandlebarsApplicationMixin(ApplicationV2) {
       if ( value ) this.#mold.shape(value);
       return;
     }
+    if ( name.startsWith("col.stops.") ) return this.#collision.stops(Number(name.slice(10)), value);
     if ( name === "kind" ) {
       const draft = this.#lookDraft();
       this.#setDraft({...draft, kind: value, look: undefined});
@@ -572,6 +607,68 @@ export class ParticleManager extends HandlebarsApplicationMixin(ApplicationV2) {
     bar?.classList.add("kpm-dirty");
     for ( const btn of bar?.querySelectorAll("button[disabled]") ?? [] ) btn.disabled = false;
     if ( final ) this.render();
+  }
+
+  /**
+   * New collision lines for the selected particles: shown on the map while they are dragged, saved (for everyone, one
+   * undo step) when the gesture ends. Their walls follow (the active GM makes them).
+   */
+  async #setCollision(collision, final) {
+    collision = normalizeCollision(collision);
+    this.#liveCollision = collision;
+    this.#drawCollision();
+    if ( !final ) return;
+    const parts = this.#particles();
+    const scene = this.scene;
+    try {
+      if ( !parts.length ) return;
+      const before = snapshot(parts);
+      await scene.updateEmbeddedDocuments("Token", parts.map(d => ({_id: d.id,
+        [`flags.${MODULE_ID}.${FLAG_PARTICLE}.preset.collision`]: collision})), {[NO_HISTORY]: true});
+      remember(L("Collision", {count: parts.length}), () => restore(scene, before), scene);
+    } finally {
+      this.#liveCollision = null;
+      this.render();
+    }
+  }
+
+  /** Where the lines are on the map (the Collision tab draws them there for you, on every selected particle). */
+  #collisionGraphics() {
+    const overlay = game.modules.get(HUB_ID)?.api?.layer?.overlay(`${MODULE_ID}.collision`);
+    if ( !overlay ) return null;
+    if ( !this.#lines || this.#lines.destroyed || (this.#lines.parent !== overlay) ) this.#lines = overlay.addChild(new PIXI.Graphics());
+    return this.#lines;
+  }
+
+  /** @type {PIXI.Graphics|null} */
+  #lines = null;
+
+  #clearCollisionLines() {
+    if ( this.#lines && !this.#lines.destroyed ) this.#lines.clear();
+  }
+
+  #drawCollision() {
+    if ( (this.#tab !== "collision") || !this.rendered ) return this.#clearCollisionLines();
+    const g = this.#collisionGraphics();
+    if ( !g ) return;
+    g.clear();
+    const s = 1 / (canvas.stage?.scale?.x || 1);
+    const colours = {move: 0xffb347, sight: 0x4dd2ff, all: 0xff4d6d};
+    for ( const d of this.#particles() ) {
+      const collision = this.#liveCollision ?? normalizePreset(d.getFlag(MODULE_ID, FLAG_PARTICLE).preset).collision;
+      const f = frameOf(d);
+      for ( const line of collision?.lines ?? [] ) {
+        for ( const [width, colour, alpha] of [[6, 0x000000, 0.4], [3, colours[line.stops], 1]] ) {
+          g.lineStyle(width * s, colour, alpha);
+          for ( const [a, b] of lineSegments(line) ) {
+            const p = toWorld(f, a);
+            const q = toWorld(f, b);
+            g.moveTo(p.x, p.y);
+            g.lineTo(q.x, q.y);
+          }
+        }
+      }
+    }
   }
 
   /** Who controls the selected particles (GM). */
@@ -646,6 +743,10 @@ export class ParticleManager extends HandlebarsApplicationMixin(ApplicationV2) {
     if ( this.#mold.action(target.dataset.action) ) this.render();
   }
 
+  static #onCollision(_event, target) {
+    if ( this.#collision.action(target.dataset.action, target) ) this.render();
+  }
+
   /**
    * Centre the selected particles on their shapes: each token moves to its shape's middle and fits round it, the
    * shapes staying where they are (unsaved look edits are applied with it).
@@ -689,6 +790,7 @@ export class ParticleManager extends HandlebarsApplicationMixin(ApplicationV2) {
   static #onTab(_event, target) {
     if ( target.disabled ) return;
     this.#tab = target.dataset.tab;
+    this.#collision.selected = -1;
     this.render();
   }
 

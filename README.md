@@ -27,14 +27,27 @@ Orbs, sparks, motes, flames and wisps, crystals, rune circles, portals, shields 
 - **Seen whenever any part of it is in view**: a big force field whose middle stands behind a wall still shows where
   you can see it. Set it to *Always, even through walls and fog* and players see all of it wherever they are (a dome
   over a town, a beacon).
-- **Obstacles**: a particle can stop movement, sight and light, or both, with real Foundry walls round the edge of its
-  body. They move, grow, turn and change shape with it, and go when it goes (the GM's client keeps them in step; the
-  particle itself moves through them). Sight and light are stopped like terrain walls: players see into it, and its
-  own light gets out, but nobody sees through it.
+- **Collision**: draw lines on a particle that nothing passes through, only where you want them: the front of a
+  shield, an arch across a doorway, a ring all round. Each line stops movement, sight and light, or both, and becomes
+  real Foundry walls that move, turn and grow with the particle and go when it goes (the GM's client keeps them in
+  step; the particle itself moves through them). Sight and light are stopped like terrain walls: players see into a
+  ring, and the particle's own light gets out, but nobody sees through it. See *Collision* below.
 - Particles never take up space: creatures move into and through them freely (in dnd5e too, whose rules would
   otherwise treat them as creatures in the way).
 
-These three are in the studio (*As a token*) and in the manager's **Token** tab.
+Drawing order and who sees it are in the **Seen** tab of the studio and the manager; collision in their **Collision** tab.
+
+### Collision: what nothing passes through
+
+In the manager's or the studio's **Collision** tab (a big preview to draw on), or on the map with the **Collision**
+tool of the Kostis's Flying Paths controls:
+
+- **Draw a line**: click points; click the first point to close it into a ring, double-click or right-click to finish.
+- **Round its body** / **Along its outline**: a ring to start from. Right-click it between two points to cut it there:
+  a ring opens into an arc, and cutting again takes more away. What's left is what stops things.
+- Drag a point or a whole line; double-click a line to add a point; right-click a point to remove it.
+- Each line has its own setting: it stops **movement**, **sight and light**, or **both**.
+- In the manager, the lines show on the map while the tab is open; every change is one Ctrl+Z step.
 
 ### Molding: any shape, by hand
 
@@ -139,8 +152,11 @@ Every particle on the scene, plus every token wearing an aura or an emitter, in 
 
 - **Find and select**: search, filter (particles, with auras or emitters, animated, from casts), click a row (Ctrl/Shift-click to add more). Selecting in the list selects on the map and vice versa.
 - **Look**: every slider and colour of the studio, shown live on the map for you while you edit. **Apply** makes it permanent for everyone; **Revert** forgets it. Start from any look in your library, or save the edited look to it.
-- **Token**: name, size (up to 100 squares; big particles get sharper textures), opacity, elevation, rotation, upright, behind or in front of tokens, who sees it, obstacle, centre on its shape, disposition, hidden, and its light (radius, strength, colour, animation).
-- **Controlled by** (GM): only the GM, chosen players, or everyone. Owners can move, change and remove a particle and play its animations, like any token they own.
+- **Shape**: its outline drawn by hand over a big preview, its centre, and *Make it a seal* for rune circles.
+- **Collision**: lines nothing passes through (see *Collision*).
+- **Seen**: behind or in front of tokens, elevation, opacity, who sees it, hidden.
+- **Control**: who controls it (the GM chooses: only the GM, chosen players, or everyone; owners move, change and remove a particle and play its animations, like any token they own), and its disposition.
+- **Token**: name, size (up to 100 squares; big particles get sharper textures), rotation, upright, and its light (radius, strength, colour, animation).
 - **Auras & emitters**: add, remove and adjust (size, spin, under/over the token).
 - **Motion**: see the animator animation it is running, pause, stop, return, change its rate, play any template (attacks included) or any of the scene's animations, or open it in the animator.
 - **Lifetime** (particles only): make it disappear after some seconds, or keep it forever.
@@ -160,6 +176,7 @@ Everything this module does can be undone with **Ctrl+Z** (or the Undo buttons i
 | Draw walls with an effect | Pick an effect and a shape, then drag a rectangle, a circle or freehand: real walls with the effect (GM). |
 | Place particles | Click to place the selected particle as a token (Shift snaps to the grid). |
 | Mold | Click a particle, then drag its outline's points or its centre (see *Molding*). |
+| Collision | Click a particle, then draw its collision lines right where it stands (see *Collision*). |
 | Place emitters | Click to place the selected emitter; right-click one to remove it. |
 | Cast | Click to cast the selected effect (point effects appear where you click). The caster is the token you selected before switching to these controls. |
 | Clear | Removes every particle, aura and emitter from the scene. |

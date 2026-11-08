@@ -735,9 +735,9 @@ ok(!scene.tokens.some(t => t.getFlag(MOD, "particle")) && !hero.getFlag(MOD, "au
 
 /* ---------------- Studio ---------------- */
 {
-  const hb = {eq: (a, b) => a === b, not: v => !v};
+  const hb = {eq: (a, b) => a === b, not: v => !v, or: (...a) => a.slice(0, -1).some(Boolean)};
   for ( const [k, f] of Object.entries(hb) ) Handlebars.registerHelper(k, f);
-  for ( const part of ["wall-editor", "outline-tools"] ) {
+  for ( const part of ["wall-editor", "outline-tools", "collision-tools"] ) {
     Handlebars.registerPartial(`modules/kostis-particle-effects/templates/${part}.hbs`, readFileSync(ROOT + `templates/${part}.hbs`, "utf8"));
   }
   const tpl = Handlebars.compile(readFileSync(ROOT + "templates/studio.hbs", "utf8"));
@@ -856,7 +856,7 @@ ok(!scene.tokens.some(t => t.getFlag(MOD, "particle")) && !hero.getFlag(MOD, "au
   ok(count0 === after.length, "nothing extra was left behind");
 
   // Manager
-  const hb = {eq: (a, b) => a === b, not: v => !v};
+  const hb = {eq: (a, b) => a === b, not: v => !v, or: (...a) => a.slice(0, -1).some(Boolean)};
   for ( const [k, f] of Object.entries(hb) ) Handlebars.registerHelper(k, f);
   const tpl = Handlebars.compile(readFileSync(ROOT + "templates/manager.hbs", "utf8"));
   const man = ParticleManager.open({tokens: [orbId]});
@@ -970,7 +970,7 @@ ok(!scene.tokens.some(t => t.getFlag(MOD, "particle")) && !hero.getFlag(MOD, "au
   const cast3 = await api.cast(allFx, {caster: boss.id});
   ok(cast3?.tokens.every(id => scene.tokens.get(id).testUserPermission(worldPlayer, "OWNER")), "or an effect can leave them to everyone");
   // The manager: who controls it
-  const hb = {eq: (a, b) => a === b, not: v => !v};
+  const hb = {eq: (a, b) => a === b, not: v => !v, or: (...a) => a.slice(0, -1).some(Boolean)};
   for ( const [k, f] of Object.entries(hb) ) Handlebars.registerHelper(k, f);
   const mtpl = Handlebars.compile(readFileSync(ROOT + "templates/manager.hbs", "utf8"));
   const {ParticleManager} = await imp("manager.js");
@@ -979,9 +979,9 @@ ok(!scene.tokens.some(t => t.getFlag(MOD, "particle")) && !hero.getFlag(MOD, "au
   const listeners = {};
   man.element = {addEventListener: (t, fn, capture) => { if ( !capture ) listeners[t] = fn; }, querySelector: () => null, querySelectorAll: () => []};
   await man._onFirstRender({}, {});
-  ParticleManager.DEFAULT_OPTIONS.actions.switchTab.call(man, {}, {dataset: {tab: "token"}});
+  ParticleManager.DEFAULT_OPTIONS.actions.switchTab.call(man, {}, {dataset: {tab: "control"}});
   let ctx = await man._prepareContext({});
-  ok(ctx.control?.modes.find(m => m.selected)?.value === "gm" && /name="control.mode"/.test(mtpl(ctx)), "the manager shows who controls a particle");
+  ok(ctx.control?.modes.find(m => m.selected)?.value === "gm" && /name="control.mode"/.test(mtpl(ctx)), "the manager's Control tab shows who controls a particle");
   const field = (name, value, type = "select-one") => ({target: {name, value, type, checked: value, dataset: {}, closest: () => null}});
   await listeners.change(field("control.mode", "players"));
   ctx = await man._prepareContext({});
@@ -1160,11 +1160,12 @@ ok(!scene.tokens.some(t => t.getFlag(MOD, "particle")) && !hero.getFlag(MOD, "au
   await st._onFirstRender({}, {});
   ParticleStudio.DEFAULT_OPTIONS.actions.switchTab.call(st, {}, {dataset: {tab: "particles"}});
   ParticleStudio.DEFAULT_OPTIONS.actions.selectItem.call(st, {}, {closest: () => ({dataset: {id: "builtin-holy-seal"}})});
+  ParticleStudio.DEFAULT_OPTIONS.actions.partTab.call(st, {}, {dataset: {part: "shape"}});
   await new Promise(r => setTimeout(r, 5));
   let sctx = await st._prepareContext({});
   const shtml = stpl(sctx);
   ok(sctx.item.id === "builtin-holy-seal" && /name="moldShape"/.test(shtml) && /data-action="moldToggle"/.test(shtml) && sctx.editor.outline.molded === false,
-    "the studio has the outline tools");
+    "the studio's Shape part has the outline tools");
   const moldAct = action => ParticleStudio.DEFAULT_OPTIONS.actions[action].call(st, {}, {dataset: {action}});
   sl.change({target: {name: "moldShape", value: "square", type: "select-one", dataset: {}, closest: () => null}});
   sctx = await st._prepareContext({});
@@ -1244,9 +1245,9 @@ ok(!scene.tokens.some(t => t.getFlag(MOD, "particle")) && !hero.getFlag(MOD, "au
   const ml = {};
   man.element = {addEventListener: (t, fn, capture) => { if ( !capture ) ml[t] = fn; }, querySelector: () => null, querySelectorAll: () => []};
   await man._onFirstRender({}, {});
-  ParticleManager.DEFAULT_OPTIONS.actions.switchTab.call(man, {}, {dataset: {tab: "look"}});
+  ParticleManager.DEFAULT_OPTIONS.actions.switchTab.call(man, {}, {dataset: {tab: "shape"}});
   let mctx = await man._prepareContext({});
-  ok(/name="moldShape"/.test(mtpl(mctx)) && mctx.look.outline, "the manager's Look tab has the outline tools");
+  ok(/name="moldShape"/.test(mtpl(mctx)) && mctx.look.outline && mctx.bigStage, "the manager's Shape tab has the outline tools, over a big preview");
   await ml.change({target: {name: "moldShape", value: "arch", type: "select-one", dataset: {}, closest: () => null}});
   ok(seal.object.mesh.texture && ParticleTokens.previewing.includes(sealId) && !seal.flags[MOD].particle.preset.outline,
     "molding shows on the map at once (for you), before it is applied");
@@ -1522,7 +1523,7 @@ const kaaApi = () => modules[KAA].api;
   await history.undo();
   ok(sceneWalls(scene).some(w => w.id === wall.id) && kaaAnims.has(roomAnim.id), "undo brings back the wall and its path");
   // Managers
-  const hb = {eq: (a, b) => a === b, not: v => !v};
+  const hb = {eq: (a, b) => a === b, not: v => !v, or: (...a) => a.slice(0, -1).some(Boolean)};
   for ( const [k, f] of Object.entries(hb) ) Handlebars.registerHelper(k, f);
   Handlebars.registerPartial("modules/kostis-particle-effects/templates/wall-editor.hbs", readFileSync(ROOT + "templates/wall-editor.hbs", "utf8"));
   const wtpl = Handlebars.compile(readFileSync(ROOT + "templates/walls.hbs", "utf8"));
@@ -1775,7 +1776,7 @@ const kaaApi = () => modules[KAA].api;
   const runeId = (await api.spawn("Arcane circle", {x: 2900, y: 2000}))[0];
   const man = ParticleManager.open({tokens: [runeId]});
   man.render = function() { return this; };
-  ParticleManager.DEFAULT_OPTIONS.actions.switchTab.call(man, {}, {dataset: {tab: "look"}});
+  ParticleManager.DEFAULT_OPTIONS.actions.switchTab.call(man, {}, {dataset: {tab: "shape"}});
   let mctx = await man._prepareContext({});
   const mtpl = Handlebars.compile(readFileSync(ROOT + "templates/manager.hbs", "utf8"));
   const offered = mctx.look.canSeal && /data-action="makeSeal"/.test(mtpl(mctx));
@@ -1926,13 +1927,20 @@ const kaaApi = () => modules[KAA].api;
   const ml = {};
   man.element = {addEventListener: (t, fn, capture) => { if ( !capture ) ml[t] = fn; }, querySelector: () => null, querySelectorAll: () => []};
   await man._onFirstRender({}, {});
-  ParticleManager.DEFAULT_OPTIONS.actions.switchTab.call(man, {}, {dataset: {tab: "token"}});
-  const mctx = await man._prepareContext({});
-  ok(mctx.token.particle && mctx.token.layers.find(o => o.selected)?.value === "below" && mctx.token.seen.find(o => o.selected)?.value === "view"
-    && mctx.token.obstacles.find(o => o.selected)?.value === "none", "particles start behind tokens, seen when any part is in view, and no obstacle");
-  const mhtml = Handlebars.compile(readFileSync(ROOT + "templates/manager.hbs", "utf8"))(mctx);
-  ok(["token.layer", "token.seen", "token.obstacle"].every(n => mhtml.includes(`name="${n}"`)) && mhtml.includes('data-action="moldCentre"'),
-    "the manager's Token tab shows them (and Centre on its shape)");
+  const mgrTpl = Handlebars.compile(readFileSync(ROOT + "templates/manager.hbs", "utf8"));
+  const tabHtml = async tab => {
+    ParticleManager.DEFAULT_OPTIONS.actions.switchTab.call(man, {}, {dataset: {tab}});
+    const c = await man._prepareContext({});
+    return {ctx: c, html: mgrTpl(c)};
+  };
+  const seenTab = await tabHtml("seen");
+  ok(seenTab.ctx.token.particle && seenTab.ctx.token.layers.find(o => o.selected)?.value === "below" && seenTab.ctx.token.seen.find(o => o.selected)?.value === "view"
+    && !normalizePreset(ff.flags[MOD].particle.preset).collision, "particles start behind tokens, seen when any part is in view, and with no collision");
+  ok(["token.layer", "token.seen", "token.hidden", "token.alpha", "token.elevation"].every(n => seenTab.html.includes(`name="${n}"`)),
+    "the Seen tab: drawing order, opacity, elevation, who sees it, hidden");
+  ok((await tabHtml("shape")).html.includes('data-action="moldCentre"') && (await tabHtml("control")).html.includes('name="token.disposition"')
+    && (await tabHtml("token")).html.includes('name="token.size"') && /data-action="colDraw"/.test((await tabHtml("collision")).html),
+    "Shape has the centre, Control the side, Token the size, Collision its lines");
   await ParticleManager.DEFAULT_OPTIONS.actions.moldCentre.call(man);
   ok(Math.abs((scene.tokens.get(ffId).y + (scene.tokens.get(ffId).height * 50)) - (3000 - 36)) < 0.5 && kfp.history.peek()?.label.startsWith("KPE.Undo.Centre"),
     "the manager's Centre does the same (one undo step)");
@@ -2005,17 +2013,18 @@ const kaaApi = () => modules[KAA].api;
   Object.defineProperty(foundry.canvas.placeables, "Token", tokenDesc);
   delete foundry.documents;
 
-  // A look applied to several particles leaves each its own drawing order, who sees it and obstacle
+  // A look applied to several particles leaves each its own drawing order, who sees it and collision
   const otherId = (await api.spawn("Force field", {x: 3600, y: 3000}))[0];
-  await scene.updateEmbeddedDocuments("Token", [{_id: otherId, [`flags.${MOD}.particle.preset.token.obstacle`]: "move"}]);
+  const oneLine = {lines: [{points: [{x: -0.5, y: -0.5}, {x: 0.5, y: -0.5}], closed: false, stops: "move"}]};
+  await scene.updateEmbeddedDocuments("Token", [{_id: otherId, [`flags.${MOD}.particle.preset.collision`]: oneLine}]);
   man.select([ffId, otherId]);
   ParticleManager.DEFAULT_OPTIONS.actions.switchTab.call(man, {}, {dataset: {tab: "look"}});
   await man._prepareContext({});
   ParticleManager.DEFAULT_OPTIONS.actions.usePalette.call(man, {}, {dataset: {palette: "fire"}});
   await ParticleManager.DEFAULT_OPTIONS.actions.applyLook.call(man);
   const tokOf = id => scene.tokens.get(id).flags[MOD].particle.preset;
-  ok(tokOf(otherId).token.obstacle === "move" && tokOf(ffId).token.obstacle === "none" && tokOf(otherId).palette[1] === tokOf(ffId).palette[1],
-    "a look applied to several particles keeps each one's own obstacle (and the like)");
+  ok(tokOf(otherId).collision?.lines.length === 1 && !tokOf(ffId).collision && tokOf(otherId).palette[1] === tokOf(ffId).palette[1],
+    "a look applied to several particles keeps each one's own collision (and the like)");
   await api.despawn([otherId]);
   man.select([ffId]);
   ParticleManager.DEFAULT_OPTIONS.actions.switchTab.call(man, {}, {dataset: {tab: "token"}});
@@ -2030,32 +2039,48 @@ const kaaApi = () => modules[KAA].api;
   Hooks.callAll("dnd5e.determineOccupiedGridSpaceDifficult", {i: 0, j: 0}, {document: scene.tokens.get(ffId)}, {}, crowd);
   ok(blockers.size === 1 && crowd.size === 0, "dnd5e: a particle in a space doesn't block creatures (nor slow them), and creatures don't block it");
 
-  // Obstacles: real walls round the solid part of the look, in step with it
+  // Collision: lines drawn on the particle become real walls, in step with it
   await ff.update({flags: {[MOD]: {particle: {preset: {...ff.flags[MOD].particle.preset, outline: null}}}}});
   const walls0 = scene.walls.size;
-  await setToken({obstacle: "move"});
+  const col = name => ParticleManager.DEFAULT_OPTIONS.actions[name].call(man, {}, {dataset: {action: name}});
+  const colLine = (name, line) => ParticleManager.DEFAULT_OPTIONS.actions[name].call(man, {}, {dataset: {action: name, line: String(line)}});
+  ParticleManager.DEFAULT_OPTIONS.actions.switchTab.call(man, {}, {dataset: {tab: "collision"}});
+  await man._prepareContext({});
+  await col("colEdge");
   await new Promise(r => setTimeout(r, 160));
   const mine = () => scene.walls.filter(w => w.getFlag(MOD, "obstacle")?.token === ffId);
   const centre = d => ({x: d.x + (d.width * 50), y: d.y + (d.height * 50)});
   const R = 75 * normalizePreset(scene.tokens.get(ffId).flags[MOD].particle.preset).look.size;
   const onRing = c => mine().every(w => [[w.c[0], w.c[1]], [w.c[2], w.c[3]]].every(([x, y]) => Math.abs(Math.hypot(x - c.x, y - c.y) - R) < 4));
-  ok(mine().length >= 8 && mine().every(w => (w.move === 20) && (w.sight === 0)) && onRing(centre(scene.tokens.get(ffId))),
-    `an obstacle has ${mine().length} walls round the edge of its body, stopping movement only`);
-  ok(FakeToken.prototype.constrainMovementPath.call({document: scene.tokens.get(ffId)}, [], {}).ignoreWalls === true, "and moves through its own walls");
+  const ringWalls = mine().length;
+  ok(ringWalls >= 8 && mine().every(w => (w.move === 20) && (w.sight === 0)) && onRing(centre(scene.tokens.get(ffId)))
+    && kfp.history.peek()?.label.startsWith("KPE.Undo.Collision"), `"Round its body" draws a ring of ${ringWalls} walls round its edge, stopping movement (one undo step)`);
+  ok(FakeToken.prototype.constrainMovementPath.call({document: scene.tokens.get(ffId)}, [], {}).ignoreWalls === true, "it moves through its own walls");
   await scene.updateEmbeddedDocuments("Token", [{_id: ffId, x: scene.tokens.get(ffId).x + 200}]);
   await new Promise(r => setTimeout(r, 160));
   ok(onRing(centre(scene.tokens.get(ffId))), "its walls follow it");
   const creates = sceneOps.filter(o => (o.op === "create") && (o.type === "Wall")).length;
   await ParticleObstacles.sync(scene);
   ok(sceneOps.filter(o => (o.op === "create") && (o.type === "Wall")).length === creates, "(unchanged: left alone)");
-  await setToken({obstacle: "all"});
+  // Only the drawn parts stop things: cut the ring open, and a gap is left
+  const C = await imp("collision.js");
+  const ring = normalizePreset(scene.tokens.get(ffId).flags[MOD].particle.preset).collision;
+  const arc = C.cutSegment(C.cutSegment(ring, 0, 3), 0, 0);
+  ok(arc.lines.length === 1 && !arc.lines[0].closed && C.lineSegments(arc.lines[0]).length === C.lineSegments(ring.lines[0]).length - 2,
+    "cutting a ring between its points opens it into an arc (and cuts more off it)");
+  await scene.updateEmbeddedDocuments("Token", [{_id: ffId, [`flags.${MOD}.particle.preset.collision`]: arc}]);
+  await new Promise(r => setTimeout(r, 160));
+  ok(mine().length === ringWalls - 2, "only the drawn part stops things: the cut-away parts have no walls");
+  await ml.change({target: {name: "col.stops.0", value: "all", type: "select-one", dataset: {}, closest: () => null}});
   await new Promise(r => setTimeout(r, 160));
   ok(mine().length && mine().every(w => (w.move === 20) && (w.sight === 10) && (w.light === 10)),
-    "it can stop sight and light too (limited: you see into it, and its light gets out, but not through it)");
-  await setToken({obstacle: "none"});
+    "a line can stop sight and light too (limited: you see into a ring, and its light gets out, but not through it)");
+  await col("colDraw");
+  ok((await man._prepareContext({})).collision.lines.length === 1, "(drawing a line starts on the preview)");
+  await colLine("colRemove", 0);
   await new Promise(r => setTimeout(r, 160));
-  ok(!mine().length, "and nothing again");
-  await setToken({obstacle: "move"});
+  ok(!mine().length && !normalizePreset(scene.tokens.get(ffId).flags[MOD].particle.preset).collision, "with no lines left, nothing stops anything");
+  await col("colOutline");
   await new Promise(r => setTimeout(r, 160));
   await api.despawn([ffId]);
   await new Promise(r => setTimeout(r, 160));
@@ -2166,6 +2191,54 @@ const kaaApi = () => modules[KAA].api;
   const wtpl = Handlebars.compile(readFileSync(ROOT + "templates/walls.hbs", "utf8"));
   ok(row?.onWalls && row.count === 4 && /data-action="applyNew"/.test(wtpl(wctx)) && /data-action="drawNew"/.test(wtpl(wctx)), "the walls manager lists it (on 4 walls) and draws or puts effects on walls");
   wm._onClose({});
+  kfp.history.clear();
+}
+
+/* ---------------- Collision drawn on the map ---------------- */
+{
+  const {CollisionTool, collisionOf} = await imp("collision-tool.js");
+  kfp.history.clear();
+  const id = (await api.spawn("Force field", {x: 4000, y: 4000}))[0];
+  const doc = scene.tokens.get(id);
+  const h = CollisionTool.handlers;
+  const at = (x, y) => ({x: 4000 + (x * 75), y: 4000 + (y * 75)});
+  const settle = () => new Promise(r => setTimeout(r, 160));
+  const mine = () => scene.walls.filter(w => w.getFlag(MOD, "obstacle")?.token === id);
+  h.activate();
+  h.click({}, at(0.9, 0.9));
+  ok(CollisionTool.target?.id === id, "the Collision tool picks the particle clicked");
+  h.click({}, at(-0.5, -0.5));
+  h.click({}, at(0.5, -0.5));
+  await h.doubleClick({}, at(0.5, -0.5));
+  let c = collisionOf(doc);
+  ok(c?.lines.length === 1 && !c.lines[0].closed && c.lines[0].points.length === 2 && Math.abs(c.lines[0].points[0].x + 0.5) < 1e-6
+    && kfp.history.peek()?.label.startsWith("KPE.Undo.Collision"), "click, click, double-click: a line drawn on the particle (one undo step)");
+  await settle();
+  ok(mine().length === 1 && mine()[0].c.join() === "3963,3963,4038,3963", "and a wall along it");
+  h.dragStart({}, at(0, -0.5));
+  h.dragMove({}, at(0, -0.3));
+  await h.dragDrop({}, at(0, -0.3));
+  c = collisionOf(doc);
+  ok(Math.abs(c.lines[0].points[0].y + 0.3) < 1e-6 && Math.abs(c.lines[0].points[1].y + 0.3) < 1e-6, "dragging a line moves it");
+  await h.rightClick({}, at(0, -0.3));
+  ok(!collisionOf(doc), "right-clicking a line between its points cuts it (a two-point line goes)");
+  await kfp.history.undo();
+  ok(collisionOf(doc)?.lines.length === 1, "(Ctrl+Z brings it back)");
+  h.click({}, at(-0.6, 0.2));
+  h.click({}, at(0.6, 0.2));
+  h.click({}, at(0, 0.8));
+  await h.click({}, at(-0.6, 0.2));
+  c = collisionOf(doc);
+  ok(c.lines.length === 2 && c.lines[1].closed && c.lines[1].points.length === 3, "clicking the first point closes a line into a ring");
+  await settle();
+  ok(mine().length === 4, "(its walls: one for the line, three for the ring)");
+  await scene.updateEmbeddedDocuments("Token", [{_id: id, rotation: 90, lockRotation: false}]);
+  await settle();
+  const w0 = mine().find(w => w.c[0] === w.c[2]);
+  ok(w0 && Math.abs(w0.c[0] - (4000 + 22.5)) < 1.5, "turning the particle turns its walls");
+  h.deactivate();
+  await api.despawn([id]);
+  await settle();
   kfp.history.clear();
 }
 

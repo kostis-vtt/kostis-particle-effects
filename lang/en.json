@@ -13,7 +13,8 @@
       "WallPaint": "Paint an effect on the walls you draw",
       "WallApply": "Give the selected walls an effect",
       "WallApplyCount": "An effect for {count} wall(s)",
-      "WallUnapply": "Take the effect off the selected walls"
+      "WallUnapply": "Take the effect off the selected walls",
+      "Collision": "Collision: draw lines on a particle that nothing passes through (click one to pick it)"
     },
     "Settings": {
       "PlayersCanCast": {
@@ -58,7 +59,8 @@
       "WallPaint": "Draw walls with Foundry's wall tool (any kind: walls, doors, windows…): they get the effect. Walls drawn end to end share one. Turn the paint toggle off when you're done.",
       "WallPaintHint": "Walls you draw while this is on get the effect; walls drawn end to end (Ctrl to chain) make one run of it.",
       "WallShape": "Drag on the map to draw walls with “{name}” (corners snap to the grid; Shift to draw freely). Right-click to choose another effect or shape; pick another tool when you're done.",
-      "WallShapeHint": "Drag on the map; the new walls stop what the effect stops (change them on the Walls layer)."
+      "WallShapeHint": "Drag on the map; the new walls stop what the effect stops (change them on the Walls layer).",
+      "CollisionTool": "Click a particle to pick it, then click inside its square to draw a line: each click adds a point; click the first point to close it into a ring, double-click or right-click to finish. Drag a point or a line to move it; double-click a line to add a point, right-click a point to remove it, right-click a line between its points to cut it there. The lines become walls nothing passes through."
     },
     "Warn": {
       "SelectTokens": "Select one or more tokens first.",
@@ -113,7 +115,8 @@
       "Centre": "Centre {count} particle(s) on their shapes",
       "ApplyWall": "Put “{name}” on {count} wall(s)",
       "UnapplyWall": "Take the effect off {count} wall(s)",
-      "BuildWall": "Draw walls with “{name}”"
+      "BuildWall": "Draw walls with “{name}”",
+      "Collision": "Change the collision lines of {count} particle(s)"
     },
     "Manager": {
       "Field": {
@@ -130,8 +133,7 @@
         "lightColor": "light colour",
         "lightAnimation": "light animation",
         "layer": "drawing order",
-        "seen": "who sees it",
-        "obstacle": "obstacle"
+        "seen": "who sees it"
       }
     },
     "WallConfig": {

@@ -4,6 +4,7 @@ import {FLAG_EMITTERS, MODULE_ID} from "./const.js";
 import {State} from "./state.js";
 import {MoldTool} from "./mold-tool.js";
 import {WallShapeTool} from "./wall-tools.js";
+import {CollisionTool} from "./collision-tool.js";
 
 const api = () => game.modules.get(MODULE_ID).api;
 const playersCast = () => game.settings.get(MODULE_ID, "playersCanCast");
@@ -55,6 +56,12 @@ export function registerTools(kfp) {
     title: "KPE.Tools.Mold", icon: "fa-solid fa-hand",
     visible: () => game.user.isGM || playersCast(),
     canvas: MoldTool.handlers
+  });
+  kfp.registerTool({
+    name: "kpeCollision", submodule: MODULE_ID, order: 11.6,
+    title: "KPE.Tools.Collision", icon: "fa-solid fa-person-walking-dashed-line-arrow-right",
+    visible: () => game.user.isGM || playersCast(),
+    canvas: CollisionTool.handlers
   });
   kfp.registerTool({
     name: "kpeEmitter", submodule: MODULE_ID, order: 12,

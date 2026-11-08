@@ -177,6 +177,26 @@
 .kpe-outline-editor .kpe-ol-node.smooth { fill: var(--kfp-accent, #b46cff); }
 .kpe-outline-editor .kpe-ol-node.sharp { fill: #ffb347; }
 .kpe-outline-editor .kpe-ol-node:hover { stroke-width: 3px; }
+/* Collision lines over the preview (orange: movement, blue: sight and light, red: both) */
+.kpe-collision-editor .kpe-col-outline { fill: rgba(255, 255, 255, 0.03); stroke: rgba(255, 255, 255, 0.35); stroke-width: 1px; stroke-dasharray: 3 4; vector-effect: non-scaling-stroke; pointer-events: none; }
+.kpe-collision-editor .kpe-col-line { fill: none; stroke-width: 4px; stroke-linecap: round; stroke-linejoin: round; vector-effect: non-scaling-stroke; cursor: move; }
+.kpe-collision-editor .kpe-col-line.stops-move { stroke: #ffb347; }
+.kpe-collision-editor .kpe-col-line.stops-sight { stroke: #4dd2ff; }
+.kpe-collision-editor .kpe-col-line.stops-all { stroke: #ff4d6d; }
+.kpe-collision-editor .kpe-col-line.selected { stroke-width: 6px; filter: drop-shadow(0 0 3px #fff); }
+.kpe-collision-editor .kpe-col-node { fill: #1b1b22; stroke: #fff; stroke-width: 1.5px; vector-effect: non-scaling-stroke; cursor: grab; }
+.kpe-collision-editor .kpe-col-draft { fill: none; stroke: #ffe27a; stroke-width: 2px; stroke-dasharray: 6 4; vector-effect: non-scaling-stroke; pointer-events: none; }
+.kpe-collision-editor .kpe-col-start { fill: rgba(255, 226, 122, 0.35); stroke: #ffe27a; stroke-width: 1.5px; vector-effect: non-scaling-stroke; }
+.kpe-collision-editor.kpe-drawing { cursor: crosshair; }
+.kpe-studio .kpe-col-row { display: flex; align-items: center; gap: 6px; padding: 4px 6px; border-radius: 6px; margin: 2px 0; }
+.kpe-studio .kpe-col-row.selected { background: color-mix(in srgb, var(--kfp-accent) 18%, transparent); }
+.kpe-studio .kpe-col-row .kpe-col-name { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.kpe-studio .kpe-col-row select { width: auto; flex: 0 1 190px; }
+/* The manager's drawing tabs: a big preview to draw on */
+.kpe-manager .kpm-stage { display: flex; justify-content: center; margin: 6px 0 10px; }
+.kpe-manager .kpm-preview.kpm-big, .kpe-manager .kpm-preview.kpm-big canvas { width: 340px !important; height: 340px !important; }
+.kpe-manager .kpm-tabs, .kpe-studio .kpe-part-tabs { flex-wrap: wrap; }
+.kpe-studio .kpe-part-tabs { padding: 0 0 2px; margin: 4px 0 8px; }
 .kpe-outline-editor .kpe-ol-pivot { fill: none; stroke: #4dd2ff; stroke-width: 2px; vector-effect: non-scaling-stroke; pointer-events: none; }
 .kpe-outline-editor .kpe-ol-stroke { fill: none; stroke: #ffe27a; stroke-width: 2px; stroke-linecap: round; stroke-linejoin: round; vector-effect: non-scaling-stroke; }
 .kpe-studio .kpe-mold { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin: 4px 0; }
@@ -235,6 +255,7 @@
   .kpe-manager .kpm-listwrap { border-right: none; border-bottom: 1px solid var(--kfp-line); }
   .kpe-manager .kpm-editor-head { grid-template-columns: 80px minmax(0, 1fr); }
   .kpe-manager .kpm-preview, .kpe-manager .kpm-preview canvas { width: 80px !important; height: 80px !important; }
+  .kpe-manager .kpm-preview.kpm-big, .kpe-manager .kpm-preview.kpm-big canvas { width: 240px !important; height: 240px !important; }
   .kpe-manager .kpm-editor-head:has(.kpe-molding) { grid-template-columns: minmax(0, 1fr); }
   .kpe-walls .kpw-new select { max-width: 150px; }
 }

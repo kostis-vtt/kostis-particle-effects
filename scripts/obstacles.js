@@ -1,14 +1,13 @@
-// Particles as obstacles: real Foundry walls round the solid part of a particle's shape (what they stop is the
-// particle's choice: movement, sight and light, or both). The active GM keeps them in step on every scene: they move,
-// grow, turn and change shape with the particle and go with it. Sight and light pass one of its walls but not two:
-// players see into it (and its own light gets out) but not through it. The walls carry the flag
-// `obstacle: {token, key, sig}`.
+// Particles as obstacles: real Foundry walls along the collision lines drawn on a particle (collision.js), each line
+// stopping movement, sight and light, or both. The active GM keeps them in step on every scene: they move, turn and
+// grow with the particle and go with it. Sight and light pass one of its walls but not two: players see into a ring
+// of them (and the particle's own light gets out) but not through it. The walls carry the flag
+// `obstacle: {token, key, sig, count}`.
 
 import {FLAG_PARTICLE, HUB_ID, MODULE_ID, NO_HISTORY} from "./const.js";
 import {normalizePreset} from "./presets.js";
-import {obstacleLoops} from "./shape-frame.js";
-import {outlineKey} from "./outline.js";
-import {measureTrack, wallSegments} from "./wall-geometry.js";
+import {frameOf, toWorld} from "./shape-frame.js";
+import {collisionKey, lineSegments} from "./collision.js";
 import {sensesFor} from "./effect-walls.js";
 
 export const FLAG_OBSTACLE = "obstacle";
@@ -17,20 +16,24 @@ export const FLAG_OBSTACLE = "obstacle";
 function shapeKey(doc, preset, level) {
   const s = doc.texture ?? {};
   return JSON.stringify([doc.x, doc.y, doc.width, doc.height, doc.lockRotation ? 0 : (doc.rotation ?? 0), s.scaleX ?? 1, s.scaleY ?? 1,
-    outlineKey(preset.outline), preset.look.size, preset.token.obstacle, level]);
+    collisionKey(preset.collision), level]);
 }
 
-/** The wall segments ([x0, y0, x1, y1]) round a particle that is an obstacle (none for others). */
-export function obstacleSegments(doc, grid=doc.parent?.dimensions?.size ?? 100) {
-  const raw = doc.getFlag(MODULE_ID, FLAG_PARTICLE)?.preset;
-  if ( !raw ) return [];
-  const preset = normalizePreset(raw);
-  if ( preset.token.obstacle === "none" ) return [];
-  const pieces = obstacleLoops(doc, {preset}).filter(loop => loop.length >= 3)
-    .map(loop => ({points: [...loop, loop[0]].flatMap(p => [p.x, p.y]), closed: true}));
-  if ( !pieces.length ) return [];
-  // Close to the shape, but not a wall every few pixels
-  return wallSegments(measureTrack(pieces), grid * 0.05);
+/** The walls along a particle's collision lines: {c: [x0, y0, x1, y1], stops} (none for other tokens). */
+export function obstacleSegments(doc, preset) {
+  preset ??= doc.getFlag(MODULE_ID, FLAG_PARTICLE)?.preset ? normalizePreset(doc.getFlag(MODULE_ID, FLAG_PARTICLE).preset) : null;
+  if ( !preset?.collision ) return [];
+  const f = frameOf(doc);
+  const out = [];
+  for ( const line of preset.collision.lines ) {
+    for ( const [a, b] of lineSegments(line) ) {
+      const p = toWorld(f, a);
+      const q = toWorld(f, b);
+      const c = [p.x, p.y, q.x, q.y].map(v => Math.round(v));
+      if ( (c[0] !== c[2]) || (c[1] !== c[3]) ) out.push({c, stops: line.stops});
+    }
+  }
+  return out;
 }
 
 export class ParticleObstacles {
@@ -60,7 +63,6 @@ export class ParticleObstacles {
     this.#busy.add(scene.id);
     try {
       const hash = game.modules.get(HUB_ID)?.api?.math?.hashId ?? (v => JSON.stringify(v));
-      const grid = scene.dimensions?.size ?? 100;
       const byToken = new Map();
       for ( const w of scene.walls.filter(w => w.getFlag(MODULE_ID, FLAG_OBSTACLE)) ) {
         const id = w.getFlag(MODULE_ID, FLAG_OBSTACLE).token;
@@ -72,8 +74,7 @@ export class ParticleObstacles {
         const mine = byToken.get(doc.id) ?? [];
         byToken.delete(doc.id);
         const preset = normalizePreset(doc.getFlag(MODULE_ID, FLAG_PARTICLE).preset);
-        const blocks = preset.token.obstacle;
-        if ( blocks === "none" ) {
+        if ( !preset.collision ) {
           remove.push(...mine.map(w => w.id));
           continue;
         }
@@ -82,16 +83,16 @@ export class ParticleObstacles {
         const key = hash(shapeKey(doc, preset, level));
         const count = mine[0]?.getFlag(MODULE_ID, FLAG_OBSTACLE)?.count;
         if ( mine.length && (mine.length === count) && mine.every(w => w.getFlag(MODULE_ID, FLAG_OBSTACLE).key === key) ) continue;
-        const segs = obstacleSegments(doc, grid);
+        const segs = obstacleSegments(doc, preset);
         if ( !segs.length ) {
           remove.push(...mine.map(w => w.id));
           continue;
         }
-        const sig = hash([segs, blocks, level]);
+        const sig = hash([segs, level]);
         // The same walls after all (and none deleted by hand)
         if ( (mine.length === segs.length) && mine.every(w => w.getFlag(MODULE_ID, FLAG_OBSTACLE).sig === sig) ) continue;
         remove.push(...mine.map(w => w.id));
-        create.push(...segs.map(c => ({c, ...sensesFor(blocks, {limited: true}), ...(level ? {levels: [level]} : {}),
+        create.push(...segs.map(({c, stops}) => ({c, ...sensesFor(stops, {limited: true}), ...(level ? {levels: [level]} : {}),
           flags: {[MODULE_ID]: {[FLAG_OBSTACLE]: {token: doc.id, key, sig, count: segs.length}}}})));
       }
       // Walls of particles that are gone
