@@ -12,7 +12,7 @@ import {FLAG_OBSTACLE} from "./obstacles.js";
 import {normalizePreset} from "./presets.js";
 import {frameOf, toLocal, toWorld} from "./shape-frame.js";
 import {remember, restore, snapshot} from "./undo.js";
-import {selectedTokens} from "./selection.js";
+import {particleAt, selectedTokens} from "./selection.js";
 
 const hub = () => game.modules.get(HUB_ID)?.api;
 
@@ -196,13 +196,6 @@ export class CollisionTool {
   }
 
   /** The topmost particle under a point that you may change (the smallest, when they overlap). */
-  static #particleAt(p) {
-    const hits = (canvas.tokens?.placeables ?? []).filter(t => t.visible && !t.isPreview && t.document.getFlag(MODULE_ID, FLAG_PARTICLE)
-      && t.document.isOwner && t.bounds?.contains(p.x, p.y));
-    hits.sort((a, b) => (a.w * a.h) - (b.w * b.h));
-    return hits[0] ?? null;
-  }
-
   /* -------------------------------------------- */
   /*  Drawing the lines                           */
   /* -------------------------------------------- */
@@ -318,7 +311,7 @@ export class CollisionTool {
     const hit = doc ? this.#hit(doc, p) : null;
     if ( hit?.kind === "point" || hit?.kind === "line" ) return;
     // Another particle is picked; inside this one's square a new line starts
-    const t = this.#particleAt(p);
+    const t = particleAt(p);
     if ( t && (t.document.id !== doc?.id) ) return this.select(t.document);
     if ( doc && (hit?.kind === "inside") ) {
       if ( (this.#collision(doc)?.lines.length ?? 0) >= COLLISION_LIMITS.lines ) return;
@@ -411,11 +404,4 @@ export class CollisionTool {
     }
   }
 
-  /** While drawing, the line follows the pointer. */
-  static pointerMove(p) {
-    const doc = this.target;
-    if ( !this.#drawing || !doc ) return;
-    this.#drawing.hover = toLocal(frameOf(doc), p);
-    this.#draw();
-  }
 }

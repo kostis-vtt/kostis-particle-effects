@@ -20,22 +20,17 @@ import {REPLACE, copies, recreate, remember, removeTokens, restore, snapshot} fr
 import {playerCast, playerRestore, playerScene, playerSpawn} from "./relay-checks.js";
 import {SETTING_ACTOR, repairParticleActor} from "./ownership.js";
 import {ParticleDisplay} from "./display.js";
-import {ParticleObstacles} from "./obstacles.js";
+import {FLAG_OBSTACLE, ParticleObstacles} from "./obstacles.js";
 import {WallPainter, addWallConfigField, addWallControls} from "./wall-tools.js";
-import {showView} from "./window-ui.js";
+import {tokenDocs} from "./selection.js";
+import {refreshSoon, showCounts, showView} from "./window-ui.js";
 import {onDropCanvasData} from "./drop.js";
 import {registerDnd5e} from "./dnd5e.js";
 import {SETTING_SNAP} from "./snap.js";
 import {SETTING_PLACE_SNAP} from "./tools.js";
 
 /** Resolve token references (tokens, documents, ids) on the viewed scene. */
-function docsOf(tokens) {
-  const list = Array.isArray(tokens) || (tokens instanceof Set) ? [...tokens] : [tokens];
-  return list.map(t => {
-    if ( typeof t === "string" ) return canvas.scene?.tokens.get(t);
-    return t?.document ?? t;
-  }).filter(d => d?.documentName === "Token");
-}
+const docsOf = tokens => tokenDocs(tokens);
 
 const L = (key, data) => (data ? game.i18n.format(`KPE.Undo.${key}`, data) : game.i18n.localize(`KPE.Undo.${key}`));
 
@@ -223,7 +218,14 @@ Hooks.once("init", () => {
     name: "KPE.Settings.Quality.Name", hint: "KPE.Settings.Quality.Hint",
     scope: "client", config: true, type: Number, default: 1,
     choices: {0.5: "KPE.Settings.Quality.Low", 1: "KPE.Settings.Quality.Normal", 1.5: "KPE.Settings.Quality.High"},
-    onChange: v => { LiveTextures.quality = Number(v) || 1; }
+    onChange: v => {
+      LiveTextures.quality = Number(v) || 1;
+      // (Looks on the map take the new quality now)
+      if ( canvas?.ready ) {
+        ParticleTokens.applyAll();
+        Auras.syncAll();
+      }
+    }
   });
   game.settings.register(MODULE_ID, "emitters", {
     name: "KPE.Settings.Emitters.Name", hint: "KPE.Settings.Emitters.Hint",
@@ -375,12 +377,22 @@ for ( const hook of ["dnd5e.determineOccupiedGridSpaceBlocking", "dnd5e.determin
 
 Hooks.once("ready", () => {
   repairParticleActor().catch(err => console.error(`${MODULE_ID} | particle actor`, err));
-  EffectWallBlocks.start();
+  // Obstacle walls follow particles while animator paths play them
+  setInterval(() => ParticleObstacles.follow(), 250);
   // Walls that finished growing (or changed) while no GM was here, and obstacles that moved meanwhile
   for ( const scene of game.scenes ) {
     EffectWallBlocks.sync(scene);
     ParticleObstacles.sync(scene);
+    Walls.prune(scene).catch(err => console.error(`${MODULE_ID} | effect walls`, err));
   }
+  // The active GM left and this GM is the active one now: it takes over keeping the real walls
+  Hooks.on("userConnected", () => {
+    if ( !game.users.activeGM?.isSelf ) return;
+    for ( const scene of game.scenes ) {
+      EffectWallBlocks.schedule(scene);
+      ParticleObstacles.schedule(scene);
+    }
+  });
   LiveTextures.fps = game.settings.get(MODULE_ID, "fps");
   LiveTextures.quality = Number(game.settings.get(MODULE_ID, "quality")) || 1;
   game.socket.on(SOCKET, msg => Emitters.onSocket(msg));
@@ -407,8 +419,10 @@ Hooks.on("canvasTearDown", () => {
   Emitters.clear();
   Auras.clear();
   ParticleTokens.clear();
-  clearTextureCaches();
 });
+
+// The shared textures go once nothing on the map can draw them any more (the tokens and their looks are gone)
+Hooks.on("tearDownPrimaryCanvasGroup", () => clearTextureCaches());
 
 Hooks.on("drawToken", token => {
   ParticleTokens.apply(token);
@@ -427,8 +441,9 @@ Hooks.on("updateToken", (doc, changed) => {
   if ( (touches(changed) || resized) && doc.object && (doc.parent === canvas.scene) ) {
     ParticleTokens.apply(doc.object);
     Auras.sync(doc.object);
+    // (Emitters take their colours from the look and fill the token: a new look or size restarts them)
+    Emitters.sync();
     if ( touches(changed) ) {
-      Emitters.sync();
       // Foundry redraws nothing for a change of flags: drawing order and who sees it may have changed
       doc.object.renderFlags.set({refreshState: true, refreshVisibility: true});
     }
@@ -470,14 +485,6 @@ const wallsShown = foundry.utils.debounce(() => {
   EffectWalls.sync();
   WallManager.instance?.render();
 }, 120);
-const blocksPending = new Map();
-const blocksChanged = scene => {
-  clearTimeout(blocksPending.get(scene.id));
-  blocksPending.set(scene.id, setTimeout(() => {
-    blocksPending.delete(scene.id);
-    EffectWallBlocks.sync(scene);
-  }, 120));
-};
 
 // A wall that carries an effect (or did) was made, moved, opened or removed
 const carries = (doc, changed) => !!doc.getFlag?.(MODULE_ID, FLAG_WALL_EFFECT) || (changed && foundry.utils.hasProperty(changed, `flags.${MODULE_ID}`));
@@ -487,9 +494,18 @@ for ( const hook of ["createWall", "updateWall", "deleteWall"] ) {
   });
 }
 
+// The module's own walls (obstacles, effect walls that block) changed or deleted by hand (or by Clear Walls): put right
+const repairWall = (doc, options) => {
+  if ( options?.[NO_HISTORY] ) return;
+  if ( doc.getFlag?.(MODULE_ID, FLAG_OBSTACLE) ) ParticleObstacles.repair(doc);
+  if ( doc.getFlag?.(MODULE_ID, "effectWall") ) EffectWallBlocks.repair(doc);
+};
+Hooks.on("updateWall", (doc, _changed, options) => repairWall(doc, options));
+Hooks.on("deleteWall", (doc, options) => repairWall(doc, options));
+
 Hooks.on("updateScene", (scene, changed) => {
   const walls = foundry.utils.hasProperty(changed, `flags.${MODULE_ID}.${FLAG_WALLS}`) || foundry.utils.hasProperty(changed, `flags.${ANIMATOR_ID}`);
-  if ( walls ) blocksChanged(scene);
+  if ( walls ) EffectWallBlocks.schedule(scene);
   if ( scene !== canvas.scene ) return;
   if ( touches(changed) ) Emitters.sync();
   if ( walls ) wallsShown();
@@ -497,22 +513,34 @@ Hooks.on("updateScene", (scene, changed) => {
 // (Viewing another level redraws the canvas: canvasReady syncs the walls on show)
 
 // The studio shows how many tokens are selected and targeted; the manager follows the canvas selection
-const refreshStudio = foundry.utils.debounce(() => ParticleStudio.instance?.render(), 150);
-const refreshManager = foundry.utils.debounce(() => ParticleManager.instance?.render(), 120);
+const refreshStudio = foundry.utils.debounce(() => refreshSoon(ParticleStudio.instance), 150);
+const refreshManager = foundry.utils.debounce(() => refreshSoon(ParticleManager.instance), 120);
 const managerSelection = foundry.utils.debounce(() => ParticleManager.instance?.onCanvasControl(), 80);
+// (The counts are shown in place; the Cast tool's guide names the caster and how many targets)
+const showAllCounts = () => {
+  showCounts(ParticleStudio.instance);
+  showCounts(ParticleManager.instance);
+  game.modules.get(HUB_ID)?.api?.guide?.refresh?.();
+};
 Hooks.on("controlToken", () => {
-  refreshStudio();
+  showAllCounts();
   managerSelection();
 });
-Hooks.on("targetToken", () => {
-  refreshStudio();
-  refreshManager();
+// (Every user's targeting reaches every client: only this user's own counts)
+Hooks.on("targetToken", user => {
+  if ( user === game.user ) showAllCounts();
 });
-for ( const hook of ["createToken", "updateToken", "deleteToken"] ) {
+// The manager lists particles and tokens wearing auras or emitters: only changes it shows redraw it
+const LISTED_KEYS = ["name", "width", "height", "hidden", "texture", "rotation", "elevation", "flags", "delta", "ownership"];
+const listed = doc => !!(doc.getFlag(MODULE_ID, FLAG_PARTICLE) || doc.getFlag(MODULE_ID, FLAG_AURAS) || doc.getFlag(MODULE_ID, FLAG_EMITTERS));
+for ( const hook of ["createToken", "deleteToken"] ) {
   Hooks.on(hook, doc => {
-    if ( doc.parent === canvas.scene ) refreshManager();
+    if ( (doc.parent === canvas.scene) && listed(doc) ) refreshManager();
   });
 }
+Hooks.on("updateToken", (doc, changed) => {
+  if ( (doc.parent === canvas.scene) && (listed(doc) || touches(changed)) && LISTED_KEYS.some(k => k in changed) ) refreshManager();
+});
 Hooks.on(`${ANIMATOR_ID}.started`, refreshManager);
 Hooks.on(`${ANIMATOR_ID}.stopped`, refreshManager);
 Hooks.on("kostisFlyingPaths.history", () => {

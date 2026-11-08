@@ -30,3 +30,16 @@ export const DEL = () => globalThis._del ?? new foundry.data.operators.ForcedDel
 
 /** The hub's history guard option. */
 export const NO_HISTORY = "kfpNoHistory";
+
+/** Where tokens are drawn in the primary canvas group (Foundry's PrimaryCanvasGroup.SORT_LAYERS.TOKENS). */
+export const TOKENS_LAYER = 700;
+
+/**
+ * Kostis's Actual Animator's API when it is active (and has what the caller needs), else null.
+ * @param {string[]} [needs]   Functions the caller uses (an older animator without them counts as missing)
+ */
+export function animatorApi(needs=[]) {
+  const m = game.modules.get(ANIMATOR_ID);
+  const api = m?.active ? m.api : null;
+  return api && needs.every(n => typeof api[n] === "function") ? api : null;
+}

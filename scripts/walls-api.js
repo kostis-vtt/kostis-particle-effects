@@ -2,7 +2,7 @@
 // drawn along the Foundry walls that carry it (any kind: walls, doors, windows, invisible walls…) or along an
 // animator path.
 
-import {ANIMATOR_ID, DEL, FLAG_WALLS, FLAG_WALL_EFFECT, MODULE_ID, NO_HISTORY} from "./const.js";
+import {DEL, FLAG_WALLS, FLAG_WALL_EFFECT, MODULE_ID, NO_HISTORY, animatorApi} from "./const.js";
 import {normalizeWall} from "./wall-presets.js";
 import {sceneWalls, sensesFor, wallsOf} from "./effect-walls.js";
 import {measureTrack, wallSegments} from "./wall-geometry.js";
@@ -10,10 +10,7 @@ import {Library} from "./library.js";
 import {REPLACE, remember} from "./undo.js";
 
 // Paths come from Kostis's Actual Animator 1.3+
-const kaa = () => {
-  const api = game.modules.get(ANIMATOR_ID)?.active ? game.modules.get(ANIMATOR_ID).api : null;
-  return (typeof api?.track === "function") && (typeof api.draw === "function") ? api : null;
-};
+const kaa = () => animatorApi(["track", "draw"]);
 const L = (key, data) => (data ? game.i18n.format(`KPE.Undo.${key}`, data) : game.i18n.localize(`KPE.Undo.${key}`));
 const sceneOf = scene => (typeof scene === "string" ? game.scenes.get(scene) : (scene ?? canvas.scene));
 
@@ -120,6 +117,19 @@ export const Walls = {
       await write(scene, {[wall.id]: DEL()});
     }, scene);
     return wall;
+  },
+
+  /**
+   * Forget effects on walls that no wall carries any more (their walls were deleted, or given another effect). Done by
+   * the active GM after a reload: until then an undo may still bring their walls back.
+   */
+  async prune(scene) {
+    scene = sceneOf(scene);
+    if ( !scene || !game.users.activeGM?.isSelf ) return 0;
+    const carriedBy = new Set(scene.walls.map(w => w.getFlag(MODULE_ID, FLAG_WALL_EFFECT)?.id).filter(Boolean));
+    const empty = sceneWalls(scene).filter(d => (d.source.kind === "walls") && !carriedBy.has(d.id));
+    if ( empty.length ) await write(scene, Object.fromEntries(empty.map(d => [d.id, DEL()])));
+    return empty.length;
   },
 
   /** Take the effect off some walls (the walls stay). */

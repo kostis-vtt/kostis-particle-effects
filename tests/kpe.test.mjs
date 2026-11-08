@@ -353,7 +353,7 @@ let NOW = 1_000_000;
 const socketOut = [];
 globalThis.game = {
   ready: true, user: me,
-  users: {activeGM: me, get: id => worldUsers.find(u => u.id === id) ?? null, filter: f => worldUsers.filter(f), find: f => worldUsers.find(f),
+  users: {activeGM: me, get: id => worldUsers.find(u => u.id === id) ?? null, filter: f => worldUsers.filter(f), find: f => worldUsers.find(f), some: f => worldUsers.some(f),
     get contents() { return [...worldUsers]; }},
   actors: new Collection(), folders: new Collection(),
   documentTypes: {Actor: ["base", "character", "npc", "vehicle"]}, system: {id: "dnd5e"},
@@ -368,7 +368,7 @@ globalThis.game = {
 };
 const actorsMade = [];
 globalThis.Actor = {implementation: {create: async data => {
-  const a = {...clone(data), id: `actor${++idn}`, documentName: "Actor"};
+  const a = {...clone(data), id: `actor${++idn}`, documentName: "Actor", getFlag(scope, key) { return this.flags?.[scope]?.[key]; }};
   game.actors.set(a.id, a);
   actorsMade.push(a);
   return a;
@@ -452,7 +452,9 @@ ok(BUILTIN_EFFECTS.filter(e => e.trail).every(e => !BUILTIN_EMITTERS.find(x => x
   && BUILTIN_EFFECTS.filter(e => e.impact).every(e => BUILTIN_EMITTERS.find(x => x.id === e.impact).oneShot), "trails are streams and impacts are bursts");
 const ne = normalizeEmitter({lifeMin: 3, lifeMax: 1, speedMin: 5, speedMax: 1});
 ok(ne.lifeMax === 3 && ne.speedMax === 5, "emitter ranges are kept in order");
-ok(normalizeEffect({count: 99, lifetime: "x"}).count === 12 && normalizeEffect({}).lifetime === "animation", "effects are clamped");
+ok(normalizeEffect({count: 99, lifetime: "x"}).count === 12 && normalizeEffect({animation: "a"}).lifetime === "animation", "effects are clamped");
+ok(normalizeEffect({}).lifetime === "forever" && normalizeEffect({lifetime: "animation"}).lifetime === "forever",
+  "an effect with no animation can't last until it ends: it stays");
 
 /* ---------------- Library ---------------- */
 const {Library} = await imp("library.js");
@@ -507,6 +509,21 @@ const tick = tickerFns.find(t => t.ctx === LiveTextures);
 await new Promise(r => setTimeout(r, 40));
 tick.fn.call(tick.ctx);
 ok(renders > before, "live textures re-render on the ticker");
+{
+  // Tokens nobody can see now (hidden from this user, out of view) don't need new frames
+  const all = scene.tokens.contents.map(t => t.object).filter(Boolean);
+  for ( const t of all ) t.visible = false;
+  const r0 = renders;
+  await new Promise(r => setTimeout(r, 40));
+  tick.fn.call(tick.ctx);
+  const unseen = renders - r0;
+  o1.object.visible = true;
+  const r1 = renders;
+  await new Promise(r => setTimeout(r, 40));
+  tick.fn.call(tick.ctx);
+  ok((unseen === 0) && (renders > r1), "a look no one sees isn't redrawn; it is again once one of its tokens is seen");
+  for ( const t of all ) delete t.visible;
+}
 settings.set(`${MOD}.animate`, false);
 ParticleTokens.applyAll();
 ok(o1.object.mesh.texture === "file-texture", "turning animation off shows the baked image");
@@ -627,9 +644,19 @@ const orbitAnim = scene.getFlag(MOD, "casts")?.[scene.tokens.get(orbitRes.tokens
 const timed = await api.cast("Wisp guard");
 const wisp = scene.tokens.get(timed.tokens[0]);
 ok(wisp.getFlag(MOD, "spawn").until === NOW + 60000, "timed effects record when they end");
+// Casts whose animation ended while no GM was there to see it (and one still flying)
+const orbPreset = {id: "builtin-arcane-orb"};
+const [orphan, flying] = await scene.createEmbeddedDocuments("Token", [
+  {name: "Orphan", flags: {[MOD]: {particle: {preset: orbPreset}, spawn: {cast: "o1", lifetime: "animation", at: NOW}}}},
+  {name: "Flying", flags: {[MOD]: {particle: {preset: orbPreset}, spawn: {cast: "o2", lifetime: "animation", at: NOW}}, [KAA]: {playback: {anim: "A"}}}}]);
 NOW += 61000;
+const [fresh] = await scene.createEmbeddedDocuments("Token", [
+  {name: "Fresh", flags: {[MOD]: {particle: {preset: orbPreset}, spawn: {cast: "o3", lifetime: "animation", at: NOW}}}}]);
 await new Promise(r => setTimeout(r, 1150));
 ok(!scene.tokens.has(wisp.id), "and the janitor removes them on time");
+ok(!scene.tokens.has(orphan.id) && scene.tokens.has(flying.id) && scene.tokens.has(fresh.id),
+  "a cast whose animation ended unseen (a GM reload) is removed too; one still flying, or just cast, stays");
+await scene.deleteEmbeddedDocuments("Token", [flying.id, fresh.id]);
 ok(!kaaAnims.has(missileAnim) && !(missileCast in (scene.getFlag(MOD, "casts") ?? {})),
   "finished casts' animations are deleted from the scene, with their records");
 ok(kaaAnims.has(orbitAnim), "casts still running keep theirs");
@@ -710,13 +737,15 @@ ok(!scene.tokens.some(t => t.getFlag(MOD, "particle")) && !hero.getFlag(MOD, "au
   const forged = [{_id: "forged1", name: "x", actorId: "hero", actorLink: true, sight: {enabled: true}, texture: {src: "icons/svg/mystery-man.svg"},
     flags: {[MOD]: {particle: {by: "u2"}}}},
   {_id: "forged2", name: "y", texture: {src: "worlds/w/kostis-flying-paths/particles/a.webp"}, sight: {enabled: true}, actorId: "hero",
-    flags: {[MOD]: {particle: {by: "u2"}}}},
+    hidden: true, light: {dim: 999, bright: 999}, width: 9000, flags: {[MOD]: {particle: {by: "u2"}}, other: {note: 1}}},
   {_id: "forged3", name: "z", texture: {src: "worlds/w/kostis-flying-paths/particles/a.webp"}, flags: {[MOD]: {particle: {by: "u1"}}}}];
   const back = await relayCall("restore", {sceneId: scene.id, data: forged});
   const f2 = scene.tokens.get("forged2");
   ok(back === 1 && !scene.tokens.has("forged1") && !scene.tokens.has("forged3") && f2 && (f2.actorId === game.settings.get(MOD, "particleActor"))
     && (Object.keys(f2.delta).join() === "ownership") && f2.testUserPermission(worldPlayer, "OWNER") && f2.sight.enabled === false,
     "restores accept only the player's own particles (on the shared actor, theirs alone, without vision)");
+  ok(!f2.hidden && !(f2.light?.dim > 100) && !f2.flags.other && (f2.width === 100),
+    "and nothing else the request carries: no hiding, no light of its own, no other module's flags, sizes kept in bounds");
   await scene.deleteEmbeddedDocuments("Token", ["forged2", gmOrb, again[0]]);
 }
 
@@ -959,6 +988,15 @@ ok(!scene.tokens.some(t => t.getFlag(MOD, "particle")) && !hero.getFlag(MOD, "au
   const shared = game.actors.get(game.settings.get(MOD, "particleActor"));
   ok(shared && shared.type === "npc" && shared.ownership.default === 0 && shared.system?.attributes?.hp?.max === 1 && game.folders.get(shared.folder),
     "particles get a shared, empty actor (an NPC, in its own folder) so each can have owners");
+  {
+    // Another GM made it a moment ago (its id hasn't reached this client's setting yet): it is used, not made again
+    const id0 = game.settings.get(MOD, "particleActor");
+    settings.set(`${MOD}.particleActor`, "");
+    const n = game.actors.size;
+    const found = await own.particleActor();
+    ok(found === shared && game.actors.size === n && game.settings.get(MOD, "particleActor") === id0,
+      "a shared actor another GM made is used: the world never gets two");
+  }
   ok(gmOrb.actorId === shared.id && gmOrb.actorLink === false && !gmOrb.testUserPermission(worldPlayer, "OWNER") && gmOrb.testUserPermission(me, "OWNER"),
     "a particle the GM places is the GM's: players can't move or change it");
   const second = (await api.spawn("Frost orb", {x: 400, y: 300}))[0];
@@ -1027,6 +1065,13 @@ ok(!scene.tokens.some(t => t.getFlag(MOD, "particle")) && !hero.getFlag(MOD, "au
   const orbLook = Library.get("particles", "Arcane orb");
   ok(LiveTextures.tierOf(orbLook, 50) === orbLook.res && LiveTextures.tierOf(orbLook, 1500) === 2048 && LiveTextures.tierOf(orbLook, 9000) === 2048,
     "big particles get sharper textures (up to 2048 px)");
+  const q0 = LiveTextures.quality;
+  LiveTextures.quality = 1.5;
+  const sharp = LiveTextures.resOf(orbLook, 9000);
+  const keyHigh = LiveTextures.keyOf(orbLook, 0, 300);
+  LiveTextures.quality = q0;
+  ok(sharp === 2048 && keyHigh !== LiveTextures.keyOf(orbLook, 0, 300) && LiveTextures.resOf(orbLook, 50) === orbLook.res,
+    "High quality never goes past 2048 px, and changing the quality changes the textures looks use");
   const man2 = ParticleManager.open({tokens: [second]});
   man2.render = function() { return this; };
   man2.element = {addEventListener: (t, fn, capture) => { if ( !capture ) listeners[t] = fn; }, querySelector: () => null, querySelectorAll: () => []};
@@ -1057,6 +1102,8 @@ ok(!scene.tokens.some(t => t.getFlag(MOD, "particle")) && !hero.getFlag(MOD, "au
   ok(circField.size === O.FIELD_SIZE && circErr < 0.05 && circField.centre.x === 0 && circField.centre.y === 0,
     `a molded circle looks like the plain one: radius = distance from the middle (off by ${circErr.toFixed(3)})`);
   const sqField = O.shapeField(O.outlineShape("square"));
+  ok(O.cachedField(O.outlineShape("star")) === O.cachedField(JSON.parse(JSON.stringify(O.outlineShape("star")))) && !O.cachedField(null),
+    "a shape's field is worked out once and shared (its look, its walls and its edge all ask for it)");
   ok(Math.abs(O.fieldAt(sqField, 0.9, 0) - 1) < 0.03 && Math.abs(O.fieldAt(sqField, 0.9, 0.9) - 1) < 0.05 && O.fieldAt(sqField, 0, 0) < 0.02
     && O.fieldAt(sqField, 0.99, 0.99) > 1, "a square's sides and corners are the look's edge, its middle the look's middle");
   ok(O.shapeField(null) === null, "no outline is the plain circle");
@@ -1442,8 +1489,10 @@ const kaaApi = () => modules[KAA].api;
   ok(live.shader.uniforms.uStyle === 0 && sceneWalls(scene)[0].look.style === "chains", "previewing a change draws it here without saving it");
   const emberGen = generators.at(-1);
   ok(emberGen.started && emberGen.particlesContainer.sortLayer === 691 && emberGen.cfg.elevation === 0, "a fire wall's embers rise just over the wall");
+  const previewTextures = emberGen.cfg.textures ?? [];
   EffectWalls.preview(wall.id, null);
   ok(emberGen.stopped === "hard", "and stop when it changes back");
+  ok(previewTextures.length && previewTextures.every(t => !t.valid), "(the textures made for the preview go with it: every colour step would pile them up)");
   // Grow: real walls only once complete
   const fuse = await api.walls.attach("Burning fuse", roomAnim.id);
   await api.walls.update(fuse.id, {blocks: "move"});
@@ -1452,6 +1501,18 @@ const kaaApi = () => modules[KAA].api;
   NOW += 7000;
   await EffectWallBlocks.sync(scene);
   ok(scene.walls.filter(w => w.flags?.[MOD]?.effectWall?.id === fuse.id).length === 4, "and blocks once it has grown");
+  {
+    // Nobody needs to check: the GM comes back when a growing wall has grown
+    const quick = await api.walls.attach("Burning fuse", roomAnim.id);
+    await api.walls.update(quick.id, {blocks: "move", reveal: {mode: "grow", then: "stay", duration: 1, start: NOW}});
+    await EffectWallBlocks.sync(scene);
+    const before = scene.walls.filter(w => w.flags?.[MOD]?.effectWall?.id === quick.id).length;
+    NOW += 1000;
+    await new Promise(r => setTimeout(r, 1450));
+    ok(before === 0 && scene.walls.filter(w => w.flags?.[MOD]?.effectWall?.id === quick.id).length === 4,
+      "a growing wall becomes solid by itself once it has grown (no checking every second)");
+    await api.walls.remove(quick.id);
+  }
   // Follow a token
   const runner = (await scene.createEmbeddedDocuments("Token", [{name: "Runner", x: 1150, y: 750}]))[0];
   const trailW = await api.walls.attach("Fire trail", roomAnim.id);
@@ -1481,7 +1542,7 @@ const kaaApi = () => modules[KAA].api;
   await api.walls.update(wall.id, {level: null});
   delete canvas.level;
   await EffectWallBlocks.sync(scene);
-  ok(scene.walls.filter(w => w.flags?.[MOD]?.effectWall?.id === wall.id).every(w => !w.levels), "(and on every level again without one)");
+  ok(scene.walls.filter(w => w.flags?.[MOD]?.effectWall?.id === wall.id).every(w => !w.levels?.length), "(and on every level again without one)");
   // Real walls are kept up on scenes the GM isn't viewing
   const s2 = new SceneDoc("S2");
   await s2.update({flags: {[MOD]: {walls: {W2: {name: "Elsewhere", look: {style: "chains"}, reveal: {mode: "full"}, blocks: "move", source: {animId: roomAnim.id}}}}}});
@@ -1839,6 +1900,24 @@ const kaaApi = () => modules[KAA].api;
   store["kostis-windows"] = JSON.stringify({"kpe-window": {left: 12, top: 34, width: 640, height: 500}});
   const studio = api.openWindow({view: "library"});
   ok(studio.position.width === 640 && studio.position.left === 12 && studio.position.height === 500, "the window opens where and as big as it was left");
+  {
+    // Test a burst: on this screen only (nothing sent to the players)
+    const {Emitters} = await imp("emitters.js");
+    socketOut.length = 0;
+    const g0 = generators.length;
+    ParticleStudio.DEFAULT_OPTIONS.actions.switchTab.call(studio, {}, {dataset: {tab: "emitters"}});
+    ParticleStudio.DEFAULT_OPTIONS.actions.burstHere.call(studio);
+    ok(generators.length > g0 && !socketOut.length, "the studio's Test plays the burst here only");
+    // Bursts from other screens: the GM's, or players' while players may cast
+    const msg = {type: "burst", emitter: Library.get("emitters", "builtin-impact"), point: {x: 10, y: 10}, sceneId: canvas.scene.id};
+    const g1 = generators.length;
+    settings.set(`${MOD}.playersCanCast`, false);
+    Emitters.onSocket({...msg, by: worldPlayer.id});
+    const fromPlayer = generators.length - g1;
+    Emitters.onSocket({...msg, by: me.id});
+    ok((fromPlayer === 0) && (generators.length === g1 + 1), "a player's burst is only shown while players may cast (the GM's always)");
+    settings.set(`${MOD}.playersCanCast`, true);
+  }
   // One window, three views: switching hands over the place and size (and keeps what you were doing in each)
   studio.setPosition({width: 700, left: 30});
   const manager = api.openWindow({view: "scene"});
@@ -1849,11 +1928,55 @@ const kaaApi = () => modules[KAA].api;
   ok(walls.rendered && !manager.rendered && (walls.position.width === 700), "and Effect walls the same");
   game.user = worldPlayer;
   ok(win.viewsContext("library").every(v => v.key !== "walls"), "(players have no Effect walls view)");
+  ok((await studio._prepareContext({})).tabs.every(t => t.key !== "walls"), "(nor the studio's wall styles: walls are the GM's)");
   game.user = me;
   win.savePosition(walls, win.WINDOW_KEY);
   ok(JSON.parse(store["kostis-windows"])["kpe-window"].width === 700, "a resized window remembers its new size (one place for all views)");
   for ( const App of [ParticleStudio, ParticleManager, WallManager] ) App.instance?._onClose({});
   ok(JSON.parse(store["kostis-windows"])["kpe-window"].width === 700, "(also when it closes)");
+  {
+    // Opened again while it is closing (its close takes a moment): a new window, not the one going away
+    const AV2 = foundry.applications.api.ApplicationV2;
+    const close0 = AV2.prototype.close;
+    const states0 = AV2.RENDER_STATES;
+    AV2.RENDER_STATES = {CLOSING: -2, CLOSED: -1, NONE: 0, RENDERING: 1, RENDERED: 2};
+    let finish = null;
+    AV2.prototype.close = function(options = {}) {
+      this.state = -2;
+      return new Promise(r => {
+        finish = () => {
+          this.rendered = false;
+          this.state = -1;
+          this._onClose(options);
+          r(this);
+        };
+      });
+    };
+    const going = ParticleStudio.open();
+    const closing = going.close();
+    const again = ParticleStudio.open();
+    finish();
+    await closing;
+    AV2.prototype.close = close0;
+    AV2.RENDER_STATES = states0;
+    ok((again !== going) && (ParticleStudio.instance === again), "opening the window while it closes gives a new one, which stays");
+    again._onClose({});
+  }
+  {
+    // The tools use the studio's unsaved edits as they are now, until the window is closed for good
+    const {State} = await imp("state.js");
+    const edited = {...Library.get("particles", State.current("particles").id), name: "Edited orb"};
+    const live0 = State.live;
+    State.live = tab => (tab === "particles" ? edited : null);
+    ok(State.current("particles").name === "Edited orb", "a map tool uses the item as it is in the studio (unsaved edits too)");
+    State.live = live0;
+    State.useDraft("particles", edited);
+    const kept = ParticleStudio.open();
+    ok(typeof State.live === "function", "(the studio hands them over while it holds them)");
+    kept._onClose({});
+    ok(!State.live && !State.drafts.particles && (State.current("particles").name !== "Edited orb"),
+      "closing the window for good drops them: the tools use the saved item again");
+  }
   const s2 = api.openWindow({view: "library"});
   const m2 = api.openWindow({view: "scene"});
   m2.setPosition({left: 88});
@@ -2021,8 +2144,9 @@ const kaaApi = () => modules[KAA].api;
     constrainMovementPath(_waypoints, options) { return options; }
     _testCulled() { return false; }
   }
+  let foundryPoints = 0;
   class FakeTokenDoc {
-    getVisibilityTestPoints() { return [{x: 0, y: 0, elevation: 5}]; }
+    getVisibilityTestPoints() { foundryPoints++; return [{x: 0, y: 0, elevation: 5}]; }
   }
   const tokenDesc = Object.getOwnPropertyDescriptor(foundry.canvas.placeables, "Token");
   Object.defineProperty(foundry.canvas.placeables, "Token", {get: () => FakeToken, configurable: true});
@@ -2038,8 +2162,14 @@ const kaaApi = () => modules[KAA].api;
   await scene.updateEmbeddedDocuments("Token", [{_id: ffId, hidden: false}]);
   await setToken({seen: "view"});
   ok(fake(scene.tokens.get(ffId)).isVisible === "foundry", "otherwise Foundry decides");
-  const pts = FakeTokenDoc.prototype.getVisibilityTestPoints.call(scene.tokens.get(ffId), {});
   const doc = scene.tokens.get(ffId);
+  // (Foundry's elevation for them: where it moves from)
+  const asked = Object.assign(Object.create(doc), {getMovementOrigin: () => ({x: 0, y: 0, elevation: 5})});
+  foundryPoints = 0;
+  const pts = FakeTokenDoc.prototype.getVisibilityTestPoints.call(asked, {});
+  ok(foundryPoints === 0, "(Foundry's own points aren't worked out for it: it asks every frame a vision source moves)");
+  const spark = Object.assign(Object.create(doc), {width: 0.4, height: 0.4, getFlag: (s, k) => (k === "particle" ? {preset: {id: "x"}} : null)});
+  ok(FakeTokenDoc.prototype.getVisibilityTestPoints.call(spark, {}).length === 1 && (foundryPoints === 1), "a small plain particle keeps Foundry's one point");
   const reach = Math.max(...pts.map(p => Math.hypot(p.x - (doc.x + (doc.width * 50)), p.y - (doc.y + (doc.height * 50)))));
   ok(pts.length > 15 && pts.every(p => p.elevation === 5) && reach > 60, `Foundry tests ${pts.length} points over the shape (as far as ${Math.round(reach)} px out), not only its middle`);
   ok(FakeTokenDoc.prototype.getVisibilityTestPoints.call(Object.assign(Object.create(FakeTokenDoc.prototype), {getFlag: () => null}), {}).length === 1,
@@ -2076,7 +2206,7 @@ const kaaApi = () => modules[KAA].api;
 
   // Collision: lines drawn on the particle become real walls, in step with it
   await ff.update({flags: {[MOD]: {particle: {preset: {...ff.flags[MOD].particle.preset, outline: null}}}}});
-  const walls0 = scene.walls.size;
+  const walls0 = scene.walls.filter(w => w.getFlag(MOD, "obstacle")).length;
   const col = name => ParticleManager.DEFAULT_OPTIONS.actions[name].call(man, {}, {dataset: {action: name}});
   const colLine = (name, line) => ParticleManager.DEFAULT_OPTIONS.actions[name].call(man, {}, {dataset: {action: name, line: String(line)}});
   ParticleManager.DEFAULT_OPTIONS.actions.switchTab.call(man, {}, {dataset: {tab: "collision"}});
@@ -2091,9 +2221,45 @@ const kaaApi = () => modules[KAA].api;
   ok(ringWalls >= 8 && mine().every(w => (w.move === 20) && (w.sight === 0)) && onRing(centre(scene.tokens.get(ffId)))
     && kfp.history.peek()?.label.startsWith("KPE.Undo.Collision"), `"Round its body" draws a ring of ${ringWalls} walls round its edge, stopping movement (one undo step)`);
   ok(FakeToken.prototype.constrainMovementPath.call({document: scene.tokens.get(ffId)}, [], {}).ignoreWalls === true, "it moves through its own walls");
+  const ringIds = mine().map(w => w.id).join();
   await scene.updateEmbeddedDocuments("Token", [{_id: ffId, x: scene.tokens.get(ffId).x + 200}]);
   await new Promise(r => setTimeout(r, 160));
   ok(onRing(centre(scene.tokens.get(ffId))), "its walls follow it");
+  ok(mine().map(w => w.id).join() === ringIds, "(the same walls move: never a moment without them)");
+  {
+    // Mid-move, Foundry draws the token on its way (the document shows where it is drawn): walls stand where it is saved
+    const ffd = scene.tokens.get(ffId);
+    const {standingOf, obstacleSegments} = await imp("obstacles.js");
+    Object.defineProperty(ffd, "_source", {configurable: true, value: {x: ffd.x, y: ffd.y, width: ffd.width, height: ffd.height,
+      rotation: ffd.rotation, lockRotation: ffd.lockRotation, texture: {scaleX: 1, scaleY: 1}}});
+    const savedX = ffd.x;
+    ffd.x = savedX - 150;
+    ok(standingOf(ffd).x === savedX && obstacleSegments(ffd).every(s => Math.min(s.c[0], s.c[2]) > savedX - 60),
+      "walls stand where the particle is saved, not where a move is drawing it on its way");
+    // While an animator path plays it, they follow where it is drawn
+    ffd.flags[KAA] = {playback: {anim: "A1"}};
+    ok(standingOf(ffd).x === savedX - 150, "(while a path plays it, where it is drawn: the walls follow it)");
+    delete ffd.flags[KAA];
+    ffd.x = savedX;
+    delete ffd._source;
+    // Hidden: nothing stopped (and nothing given away)
+    await scene.updateEmbeddedDocuments("Token", [{_id: ffId, hidden: true}]);
+    await ParticleObstacles.sync(scene);
+    ok(!mine().length, "a hidden particle stops nothing");
+    await scene.updateEmbeddedDocuments("Token", [{_id: ffId, hidden: false}]);
+    await ParticleObstacles.sync(scene);
+    // A wall deleted by hand (or by Clear Walls) comes back
+    const n = mine().length;
+    await scene.deleteEmbeddedDocuments("Wall", [mine()[0].id]);
+    await new Promise(r => setTimeout(r, 160));
+    ok(n > 0 && mine().length === n, "an obstacle wall deleted by hand is put back");
+    // A player's particle (the player can change its lines): kept to a few lines, and a share of the scene's walls
+    const {playerCollision, PLAYER_COLLISION} = await imp("obstacles.js");
+    const big = {lines: Array.from({length: 12}, (_, i) => ({stops: "move", points: Array.from({length: 64}, (_, k) => ({x: (k / 64) - 0.5, y: (i / 12) - 0.5}))}))};
+    const cut = playerCollision(big);
+    ok(cut.lines.length === PLAYER_COLLISION.lines && cut.lines.every(l => l.points.length <= PLAYER_COLLISION.points),
+      `a player's particle stops things with at most ${PLAYER_COLLISION.lines} lines of ${PLAYER_COLLISION.points} points`);
+  }
   const creates = sceneOps.filter(o => (o.op === "create") && (o.type === "Wall")).length;
   await ParticleObstacles.sync(scene);
   ok(sceneOps.filter(o => (o.op === "create") && (o.type === "Wall")).length === creates, "(unchanged: left alone)");
@@ -2108,8 +2274,17 @@ const kaaApi = () => modules[KAA].api;
   ok(mine().length === ringWalls - 2, "only the drawn part stops things: the cut-away parts have no walls");
   await ml.change({target: {name: "col.stops.0", value: "all", type: "select-one", dataset: {}, closest: () => null}});
   await new Promise(r => setTimeout(r, 160));
-  ok(mine().length && mine().every(w => (w.move === 20) && (w.sight === 10) && (w.light === 10)),
-    "a line can stop sight and light too (limited: you see into a ring, and its light gets out, but not through it)");
+  ok(mine().length && mine().every(w => (w.move === 20) && (w.sight === 20) && (w.light === 20)),
+    "a line can stop sight and light too (an open line blocks them outright)");
+  {
+    const C2 = await imp("collision.js");
+    const closedRing = C2.normalizeCollision({lines: [{...ring.lines[0], stops: "all", closed: true}]});
+    await scene.updateEmbeddedDocuments("Token", [{_id: ffId, [`flags.${MOD}.particle.preset.collision`]: closedRing}]);
+    await ParticleObstacles.sync(scene);
+    ok(mine().length && mine().every(w => (w.sight === 10) && (w.light === 10)), "(a ring's are limited: you see into it, and its light gets out, but not through it)");
+    await scene.updateEmbeddedDocuments("Token", [{_id: ffId, [`flags.${MOD}.particle.preset.collision`]: C2.normalizeCollision({lines: [{...arc.lines[0], stops: "all"}]})}]);
+    await ParticleObstacles.sync(scene);
+  }
   await col("colDraw");
   ok((await man._prepareContext({})).collision.lines.length === 1, "(drawing a line starts on the preview)");
   await colLine("colRemove", 0);
@@ -2119,7 +2294,7 @@ const kaaApi = () => modules[KAA].api;
   await new Promise(r => setTimeout(r, 160));
   await api.despawn([ffId]);
   await new Promise(r => setTimeout(r, 160));
-  ok(!mine().length && (scene.walls.size === walls0), "its walls go with it");
+  ok(!mine().length && (scene.walls.filter(w => w.getFlag(MOD, "obstacle")).length === walls0), "its walls go with it");
   man._onClose({});
   kfp.history.clear();
 }
@@ -2297,7 +2472,26 @@ const kaaApi = () => modules[KAA].api;
   ok(!snapPoint({x: 7010, y: 7010}).snapped && snapPoint({x: 7010, y: 7010}, {event: {shiftKey: true}}).snapped === "wall",
     "with snapping switched off in the guide, points are free (and Shift snaps for a moment)");
   settings.set(`${MOD}.snap`, true);
+  {
+    // Multi-level scenes: only walls on the level being viewed
+    const [upstairs] = await scene.createEmbeddedDocuments("Wall", [{c: [7505, 7503, 7800, 7503], levels: ["L9"]}]);
+    canvas.level = {id: "L1", visibility: {levels: new Set()}};
+    const away = snapPoint({x: 7510, y: 7510});
+    canvas.level = {id: "L9", visibility: {levels: new Set()}};
+    const here = snapPoint({x: 7510, y: 7510});
+    delete canvas.level;
+    ok((away.snapped !== "wall") && (here.snapped === "wall"), "points snap only to walls on the level being viewed");
+    await scene.deleteEmbeddedDocuments("Wall", [upstairs.id]);
+  }
 
+  {
+    // Hex grids: rows and columns overlap, so a token isn't (squares × grid) big, nor centred half that in
+    const {frameOf} = await imp("shape-frame.js");
+    const hexDoc = {x: 0, y: 0, width: 1, height: 1, rotation: 0, texture: {scaleX: 1, scaleY: 1}, parent: {dimensions: {size: 100}},
+      getSize: () => ({width: 87, height: 100}), getCenterPoint: () => ({x: 43.5, y: 50, elevation: 0})};
+    const hf = frameOf(hexDoc);
+    ok((hf.c.x === 43.5) && (hf.c.y === 50) && (hf.half === 43.5), "on hex grids a particle's shape is where, and as big as, Foundry draws it");
+  }
   // Every tool's guide: what each click does, and buttons for all of it
   const {MoldTool} = await imp("mold-tool.js");
   const {CollisionTool} = await imp("collision-tool.js");
@@ -2375,9 +2569,24 @@ const kaaApi = () => modules[KAA].api;
   const placed = scene.tokens.contents.at(-1);
   ok(scene.tokens.size === n0 + 1 && placed.getFlag(MOD, "particle").preset.id === "builtin-frost-orb" && near(placed.x + (placed.width * 50), 9100, 1e-6),
     "a particle dropped on the map is placed there");
+  {
+    // With the snap switch on, a dropped particle lands in the middle of a square (like the Place tool)
+    settings.set(`${MOD}.placeSnap`, true);
+    const n = scene.tokens.size;
+    await dropItem({tab: "particles", id: "builtin-frost-orb"}, {x: 9130, y: 9140}, {});
+    const t = scene.tokens.contents.at(-1);
+    settings.set(`${MOD}.placeSnap`, false);
+    ok(scene.tokens.size === n + 1 && near(t.x + (t.width * 50), 9150, 1e-6) && near(t.y + (t.height * 50), 9150, 1e-6),
+      "a dropped particle follows the snap switch too");
+  }
   const [hero] = await scene.createEmbeddedDocuments("Token", [{name: "Hero", x: 9300, y: 9300, width: 1, height: 1}]);
   await dropItem({tab: "emitters", id: "builtin-magic-dust"}, {x: 9350, y: 9350});
   ok(Object.keys(hero.flags[MOD]?.emitters ?? {}).length === 1, "an emitter dropped on a token is attached to it");
+  {
+    const g0 = generators.length;
+    await hero.update({width: 2, height: 2});
+    ok(generators.length > g0, "a token's emitter fills it again when it grows");
+  }
   const n1 = scene.tokens.size;
   await dropItem({tab: "effects", id: "builtin-portal"}, {x: 9700, y: 9700});
   ok(scene.tokens.size > n1, "an effect that appears on a spot is cast where it is dropped");
@@ -2387,6 +2596,19 @@ const kaaApi = () => modules[KAA].api;
   ok(wallsForDrop(scene, room[0]).length === 4 && wallsForDrop(scene, door).length === 1, "a wall style goes on the wall it lands on and every wall joined to it (a door on its own)");
   await dropItem({tab: "walls", id: "builtin-pulsing-ward"}, {x: 11200, y: 11004});
   ok(room.every(w => w.getFlag(MOD, "wallEffect")) && !door.getFlag(MOD, "wallEffect"), "dropped on a room's wall, it goes round the room");
+  {
+    // Its walls deleted (by hand, or Foundry's own Ctrl+Z): the effect isn't listed, and goes after a reload
+    const {Walls: W} = await imp("walls-api.js");
+    const {sceneWalls: sw} = await imp("effect-walls.js");
+    const effId = room[0].getFlag(MOD, "wallEffect").id;
+    await scene.deleteEmbeddedDocuments("Wall", room.map(w => w.id));
+    const {WallManager: WM} = await imp("wall-manager.js");
+    const wmv = WM.open();
+    const listed = (await wmv._prepareContext({})).rows.some(r => r.id === effId);
+    wmv._onClose({});
+    ok(!listed && sw(scene).some(d => d.id === effId), "an effect whose walls are all gone isn't listed (kept for an undo)");
+    ok((await W.prune(scene)) >= 1 && !sw(scene).some(d => d.id === effId), "and after a reload the GM forgets it");
+  }
 
   // dnd5e: using an item plays its effect
   const D = await imp("dnd5e.js");
@@ -2401,6 +2623,17 @@ const kaaApi = () => modules[KAA].api;
   const n2 = scene.tokens.size;
   await D.onUseActivity({item: {...item("Open a portal"), actor: {token: hero}}}, {}, {templates: [[{x: 9900, y: 9900, t: "circle", distance: 10}]]});
   ok(scene.tokens.size > n2 && scene.tokens.contents.slice(n2).some(t => near(t.x + (t.width * 50), 9900, 1)), "using an item plays its effect on the area it placed");
+  {
+    // An attack used with nobody targeted: no effect, and no warning (the item was used, not the effect)
+    const warned = [];
+    const warn0 = ui.notifications.warn;
+    ui.notifications.warn = m => warned.push(m);
+    game.user.targets?.clear?.();
+    const n = scene.tokens.size;
+    await D.onUseActivity({item: {...item("Magic missile", "builtin-magic-missile"), actor: {token: hero}}}, {}, {});
+    ui.notifications.warn = warn0;
+    ok(scene.tokens.size === n && !warned.length, "an item whose effect flies at targets, used with none targeted, plays nothing and warns of nothing");
+  }
   settings.set(`${MOD}.castOnUse`, false);
   const n3 = scene.tokens.size;
   await D.onUseActivity({item: {...item("Open a portal"), actor: {token: hero}}}, {}, {templates: [{x: 9900, y: 9900, t: "circle", distance: 10}]});
@@ -2526,6 +2759,16 @@ if ( process.env.KPE_PREVIEW ) {
     wm2._onClose({});
   }
   console.log("previews written");
+}
+
+/* ---------------- Leaving the scene ---------------- */
+{
+  const {LiveTextures} = await imp("textures.js");
+  await api.spawn("Arcane orb", {x: 500, y: 500});
+  Hooks.callAll("canvasTearDown", canvas, {});
+  const kept = LiveTextures.size;
+  Hooks.callAll("tearDownPrimaryCanvasGroup", canvas.primary, {});
+  ok((kept > 0) && (LiveTextures.size === 0), "the shared textures go once the map's tokens are torn down (not while they may still be drawn)");
 }
 
 console.log(fails ? `\n${fails} FAILURE(S)` : "\nALL PASSED");

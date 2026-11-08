@@ -1,6 +1,8 @@
 // The effect-wall shader: paints a style (fire, chains, lightning, frost, thorns, runes, force, shadow, water, beam)
 // along a ribbon mesh. u runs along the wall in pixels, v across it from -1 to 1. Only the revealed window shows.
 
+import {rgb} from "./shader.js";
+
 export const LINE_STYLES = {
   fire: {id: 0, label: "Fire", icon: "fa-solid fa-fire"},
   chains: {id: 1, label: "Chains", icon: "fa-solid fa-link"},
@@ -349,12 +351,6 @@ void main() {
 }`;
 
 /** "#rrggbb" → [r, g, b] in 0..1 */
-function rgb(hex) {
-  const s = String(hex ?? "#ffffff").replace(/^#/, "");
-  const n = /^[0-9a-f]{6}$/i.test(s) ? parseInt(s, 16) : 0xffffff;
-  return new Float32Array([((n >> 16) & 255) / 255, ((n >> 8) & 255) / 255, (n & 255) / 255]);
-}
-
 /**
  * Uniforms for a wall look.
  * @param {object} look      {style, palette, width (px), scale, speed, intensity, glow, alpha, seed, pulse, pulseRate}

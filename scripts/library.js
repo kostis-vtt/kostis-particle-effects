@@ -24,15 +24,28 @@ export class Library {
     return {particles: v.particles ?? {}, emitters: v.emitters ?? {}, effects: v.effects ?? {}, walls: v.walls ?? {}};
   }
 
-  /** Every item of a type: built-ins first (as edited in this world), then the user's own (normalized). */
+  /** The lists worked out from the stored data, until it changes (tools ask on every move of the pointer). */
+  static #cache = {stored: null, lists: new Map()};
+
+  /**
+   * Every item of a type: built-ins first (as edited in this world), then the user's own (normalized). The items are
+   * shared: read them, don't change them (copy one to edit it).
+   */
   static all(type) {
-    const t = TYPES[type];
-    const raw = this.#raw()[type];
-    const builtins = t.builtins();
-    const ids = new Set(builtins.map(b => b.id));
-    const shown = builtins.map(b => (raw[b.id] ? {...t.normalize({...raw[b.id], id: b.id}), builtin: true, category: b.category, edited: true} : b));
-    const mine = Object.entries(raw).filter(([id, x]) => x && !ids.has(id)).map(([, x]) => ({...t.normalize(x), builtin: false, category: "mine"}));
-    return [...shown, ...mine];
+    const stored = game.settings.get(MODULE_ID, "library");
+    if ( this.#cache.stored !== stored ) this.#cache = {stored, lists: new Map()};
+    let list = this.#cache.lists.get(type);
+    if ( !list ) {
+      const t = TYPES[type];
+      const raw = this.#raw()[type];
+      const builtins = t.builtins();
+      const ids = new Set(builtins.map(b => b.id));
+      const shown = builtins.map(b => (raw[b.id] ? {...t.normalize({...raw[b.id], id: b.id}), builtin: true, category: b.category, edited: true} : b));
+      const mine = Object.entries(raw).filter(([id, x]) => x && !ids.has(id)).map(([, x]) => ({...t.normalize(x), builtin: false, category: "mine"}));
+      list = [...shown, ...mine];
+      this.#cache.lists.set(type, list);
+    }
+    return [...list];
   }
 
   /** A built-in as it ships (null for the user's own). */

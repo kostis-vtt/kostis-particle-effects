@@ -2,15 +2,17 @@
 // tools that make things (place, cast, emitters, walls) and the ones that change them (mold, collision). Each has a
 // guide (what every click does, with buttons for everything) shown while it is in use, and as its hover card.
 
-import {FLAG_EMITTERS, MODULE_ID} from "./const.js";
+import {FLAG_EMITTERS, HUB_ID, MODULE_ID} from "./const.js";
 import {State} from "./state.js";
 import {Library} from "./library.js";
 import {MoldTool} from "./mold-tool.js";
 import {WallShapeTool} from "./wall-tools.js";
 import {CollisionTool} from "./collision-tool.js";
 import {Ghost} from "./ghost.js";
+import {selectTokens, selectedTokens, tokenAt} from "./selection.js";
 
 const api = () => game.modules.get(MODULE_ID).api;
+const refreshGuide = () => game.modules.get(HUB_ID)?.api?.guide?.refresh?.();
 const playersCast = () => game.settings.get(MODULE_ID, "playersCanCast");
 
 export const SETTING_PLACE_SNAP = "placeSnap";
@@ -26,14 +28,24 @@ function placeSnap(event) {
   return on !== !!event?.shiftKey;
 }
 
-/** A click's point, snapped to the middle of a square when asked. */
-function pointOf(event, p) {
+/** A click's (or a drop's) point, snapped to the middle of a square when asked: the switch, or Shift for the opposite. */
+export function pointOf(event, p) {
   if ( !placeSnap(event) || !canvas.grid?.getSnappedPoint ) return p;
   return canvas.grid.getSnappedPoint(p, {mode: CONST.GRID_SNAPPING_MODES.CENTER});
 }
 
 const snapSquareOption = () => ({label: "Snap to the middle of a square", checked: placeSnap(null),
   onChange: on => game.settings.set(MODULE_ID, SETTING_PLACE_SNAP, !!on), hint: "Hold Shift to do the opposite for one click"});
+
+/** The Cast tool: the next click picks the token the cast comes from (instead of casting). */
+export const castPick = {on: false};
+
+/** Target a token, or stop targeting it (others stay targeted). */
+export function toggleTarget(token) {
+  if ( !token?.setTarget ) return;
+  token.setTarget(!game.user.targets?.has(token), {releaseOthers: false});
+  refreshGuide();
+}
 
 /** A button that opens the Particle Effects window on one of its views (to choose what the tool uses). */
 const chooseIn = (label, view, tab) => ({label, icon: "fa-solid fa-wand-sparkles",
@@ -55,7 +67,7 @@ export function registerTools(kfp) {
   kfp.registerTool({
     name: "kpePlace", submodule: MODULE_ID, order: 11,
     title: "KPE.Tools.Place", icon: "fa-solid fa-circle-nodes",
-    visible: () => game.user.isGM,
+    visible: () => game.user.isGM || playersCast(),
     help: () => ({
       title: "Place particles", icon: "fa-solid fa-circle-nodes",
       intro: "Places the particle chosen in the studio as a token, where you click. A see-through copy follows the pointer.",
@@ -63,7 +75,7 @@ export function registerTools(kfp) {
       lines: [
         {how: "Click", what: "places it (as many as you like)"},
         {how: "Shift-click", what: "the opposite of the snap switch below, for that click"},
-        {how: "Undo", what: "each one is one step (Ctrl+Z, or the History button)"}
+        {how: "Undo", what: "each one is one step (the History button, or Ctrl+Z)"}
       ],
       actions: [chooseIn("Choose another particle", "library", "particles")],
       options: [snapSquareOption()]
@@ -84,30 +96,56 @@ export function registerTools(kfp) {
     help: () => {
       const effect = State.current("effects");
       const atPoint = effect?.spawnAt === "point";
+      const caster = selectedTokens()[0]?.name ?? null;
+      const n = game.user.targets?.size ?? 0;
+      const status = castPick.on ? "Click the token to cast from"
+        : [effect?.name, caster ? `from ${caster}` : "no caster picked", atPoint ? null : `${n} target${n === 1 ? "" : "s"}`].filter(Boolean).join(" · ");
       return {
         title: "Cast", icon: "fa-solid fa-wand-magic-sparkles",
-        intro: "Casts the effect chosen in the studio. It comes from the token you selected (before switching to these controls) and flies at the tokens you target.",
-        status: effect?.name ?? "",
+        intro: atPoint ? "Casts the effect chosen in the studio where you click."
+          : "Casts the effect chosen in the studio from the caster at the tokens you target.",
+        status,
         lines: [
-          {how: "Click", what: atPoint ? "casts it there" : "casts it (from the selected token, at your targets)"},
-          {how: "Target tokens", what: "right-click a token and pick the target button (or press T over it)"},
-          {how: "Undo", what: "each cast is one step"}
+          {how: "Click", what: atPoint ? "casts it there" : "casts it (from the caster, at your targets)"},
+          {how: "Right-click a token", what: "targets it; right-click it again to stop"},
+          {how: "Pick the caster", what: "press the button below, then click the token it comes from (a token you selected before switching to these controls is used too)"},
+          {how: "Undo", what: "each cast is one step (the History button, or Ctrl+Z)"}
         ],
-        actions: [chooseIn("Choose another effect", "library", "effects")],
+        actions: [
+          {label: castPick.on ? "Stop picking" : "Pick the caster", icon: "fa-solid fa-user-check", primary: castPick.on,
+            hint: "Then click the token the cast comes from", run: () => {
+              castPick.on = !castPick.on;
+            }},
+          {label: "Clear targets", icon: "fa-solid fa-bullseye", disabled: !n, run: () => canvas.tokens?.setTargets?.([], {mode: "replace"})},
+          chooseIn("Choose another effect", "library", "effects")
+        ],
         options: atPoint ? [snapSquareOption()] : []
       };
     },
     canvas: {
       move: (event, p) => {
         const effect = State.current("effects");
-        if ( effect?.spawnAt !== "point" ) return Ghost.hide();
-        Ghost.show(Library.get("particles", effect.particle), pointOf(event, p), {size: Library.get("particles", effect.particle)?.token?.size});
+        if ( castPick.on || (effect?.spawnAt !== "point") ) return Ghost.hide();
+        const particle = Library.get("particles", effect.particle);
+        // (As big as the cast will be: the effect's own size, or its particle's)
+        Ghost.show(particle, pointOf(event, p), {size: effect.size ?? particle?.token?.size});
       },
       click: async (event, p) => {
+        if ( castPick.on ) {
+          const t = tokenAt(p, tok => tok.document.isOwner);
+          if ( !t ) return ui.notifications.info("KPE.Info.PickCaster", {localize: true});
+          selectTokens([t]);
+          castPick.on = false;
+          return refreshGuide();
+        }
         const effect = State.current("effects");
         if ( effect ) await api().cast(effect, {point: pointOf(event, p)});
       },
-      deactivate: () => Ghost.hide()
+      rightClick: (_event, p) => toggleTarget(tokenAt(p)),
+      deactivate: () => {
+        castPick.on = false;
+        Ghost.hide();
+      }
     }
   });
   kfp.registerTool({

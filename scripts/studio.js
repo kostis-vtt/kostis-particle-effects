@@ -2,14 +2,14 @@
 
 import {ANIMATOR_ID, HUB_ID, MODULE_ID, MODULE_TITLE} from "./const.js";
 import {KINDS} from "./shader.js";
-import {CATEGORIES, LOOK_FIELDS, PALETTE_PRESETS, TOKEN_LAYERS, TOKEN_SEEN, normalizePreset} from "./presets.js";
+import {CATEGORIES, LIGHT_ANIMATIONS, LOOK_FIELDS, PALETTE_PRESETS, TOKEN_LAYERS, TOKEN_SEEN, normalizePreset} from "./presets.js";
 import {CollisionControls} from "./collision-editor.js";
 import {AREAS, BEHAVIORS, BLENDS, EMITTER_FIELDS, normalizeEmitter} from "./emitter-presets.js";
 import {ANCHORS, LIFETIMES, SPAWN_AT, normalizeEffect} from "./effect-presets.js";
 import {EFFECT_OWNERS} from "./ownership.js";
 import {Library} from "./library.js";
 import {Preview} from "./preview.js";
-import {emitterParticle} from "./emitters.js";
+import {Emitters, emitterParticle} from "./emitters.js";
 import {bake} from "./textures.js";
 import {State} from "./state.js";
 import {selectedTokens} from "./selection.js";
@@ -21,17 +21,10 @@ import {WALL_SHAPES, WallShapeTool} from "./wall-tools.js";
 import {dragData} from "./drop.js";
 import {Walls} from "./walls-api.js";
 import {MoldControls, outlineToolsContext} from "./outline-editor.js";
-import {ChoiceGuard, VIEW_ACTIONS, WINDOW_KEY, closeForMapWork, discardOtherViews, help, registerView, rememberPosition, savePosition, savedPosition,
-  viewsContext} from "./window-ui.js";
+import {LOOK_GROUPS, VIEW_ACTIONS, WindowView, closeForMapWork, fmt, help, registerView, selectOptions, viewsContext} from "./window-ui.js";
 
 const {ApplicationV2, HandlebarsApplicationMixin, DialogV2} = foundry.applications.api;
 
-const LOOK_GROUPS = [
-  {label: "Body", keys: ["size", "shape"]},
-  {label: "Pattern", keys: ["scale", "detail", "warp", "veins"]},
-  {label: "Motion", keys: ["swirl", "spin", "pulse", "pulseRate"]},
-  {label: "Light", keys: ["glow", "core", "rim", "sparkle", "alpha"]}
-];
 const EMITTER_GROUPS = [
   {label: "Flow", keys: ["rate", "count", "burst"]},
   {label: "Life", keys: ["lifeMin", "lifeMax", "fadeIn", "fadeOut"]},
@@ -54,12 +47,8 @@ const PARTS = {
   seen: {label: "Seen", icon: "fa-solid fa-eye", hint: "Drawing order and who sees it"},
   token: {label: "Token", icon: "fa-solid fa-user", hint: "Size, turning and light"}
 };
-const selectOptions = (record, value) => Object.entries(record).map(([k, v]) => ({value: k, label: v.label ?? v, selected: k === value}));
-const fmt = (v, step) => (step >= 1 ? String(Math.round(v)) : Number(v).toFixed(step >= 0.1 ? 1 : 2));
 
-export class ParticleStudio extends HandlebarsApplicationMixin(ApplicationV2) {
-
-  static #instance = null;
+export class ParticleStudio extends WindowView(HandlebarsApplicationMixin(ApplicationV2)) {
 
   static DEFAULT_OPTIONS = {
     id: "kpe-studio",
@@ -91,8 +80,6 @@ export class ParticleStudio extends HandlebarsApplicationMixin(ApplicationV2) {
       drawWall: ParticleStudio.#onDrawWall,
       applyWall: ParticleStudio.#onApplyWall,
       openWalls: ParticleStudio.#onOpenWalls,
-      undo: ParticleStudio.#onUndo,
-      openManager: ParticleStudio.#onOpenManager,
       moldToggle: ParticleStudio.#onMold,
       moldDraw: ParticleStudio.#onMold,
       moldSharp: ParticleStudio.#onMold,
@@ -120,15 +107,10 @@ export class ParticleStudio extends HandlebarsApplicationMixin(ApplicationV2) {
   };
 
   static open({tab, position}={}) {
-    this.#instance ??= new this({position: position ?? savedPosition(WINDOW_KEY)});
-    if ( tab ) this.#instance.#tab = tab;
-    // (A view kept while another was shown is closed: it takes its place as it is drawn)
-    this.#instance.render({force: true, ...(position ? {position} : {})});
-    return this.#instance;
-  }
-
-  static get instance() {
-    return this.#instance;
+    return this.show(position, app => {
+      State.live = app.#live;
+      if ( tab ) app.#tab = tab;
+    });
   }
 
   #tab = "particles";
@@ -146,8 +128,6 @@ export class ParticleStudio extends HandlebarsApplicationMixin(ApplicationV2) {
   #dirty = {particles: false, emitters: false, effects: false, walls: false};
 
   #preview = new Preview();
-
-  #choices = new ChoiceGuard(() => this.render());
 
   /** Waiting for a template saved from an effect's motion: {id, name, known} (the effect, and the template ids before). */
   #motionWatch = null;
@@ -202,6 +182,7 @@ export class ParticleStudio extends HandlebarsApplicationMixin(ApplicationV2) {
   async _prepareContext(_options) {
     // The preview app must exist before thumbnails are rendered
     if ( !this.#preview.app ) this.#preview.mount(document.createElement("div"));
+    if ( (this.#tab === "walls") && !game.user.isGM ) this.#tab = "particles";
     const tab = this.#tab;
     const cats = TAB_CATEGORIES[tab];
     const all = Library.all(tab);
@@ -238,7 +219,8 @@ export class ParticleStudio extends HandlebarsApplicationMixin(ApplicationV2) {
         {key: "particles", label: "Particles", icon: "fa-solid fa-circle-nodes", active: tab === "particles"},
         {key: "emitters", label: "Emitters", icon: "fa-solid fa-fire-flame-curved", active: tab === "emitters"},
         {key: "effects", label: "Effects", icon: "fa-solid fa-wand-magic-sparkles", active: tab === "effects"},
-        {key: "walls", label: "Walls", icon: "fa-solid fa-road-barrier", active: tab === "walls"}
+        // (Walls are the GM's: players can't change the scene's walls)
+        ...(game.user.isGM ? [{key: "walls", label: "Walls", icon: "fa-solid fa-road-barrier", active: tab === "walls"}] : [])
       ],
       categories, cards, search: this.#search, empty: !cards.length,
       item: current, dirty: this.#dirty[tab], isGM: game.user.isGM,
@@ -278,7 +260,7 @@ export class ParticleStudio extends HandlebarsApplicationMixin(ApplicationV2) {
         token: item.token,
         layers: selectOptions(TOKEN_LAYERS, item.token.layer),
         seen: selectOptions(TOKEN_SEEN, item.token.seen),
-        lightAnimations: ["none", "pulse", "torch", "flame", "wave", "fog", "energy"].map(v => ({value: v, label: v, selected: v === item.token.light.animation}))
+        lightAnimations: LIGHT_ANIMATIONS.map(v => ({value: v, label: v, selected: v === item.token.light.animation}))
       };
     }
     if ( tab === "emitters" ) {
@@ -338,7 +320,6 @@ export class ParticleStudio extends HandlebarsApplicationMixin(ApplicationV2) {
     this.element.addEventListener("input", event => this.#onInput(event));
     this.element.addEventListener("change", event => this.#onChange(event));
     this.element.addEventListener("dragstart", event => this.#onDragStart(event));
-    this.#choices.watch(this.element);
     // A motion shaped by hand and saved as a template becomes the effect's motion
     const onSetting = setting => {
       if ( setting?.key === `${ANIMATOR_ID}.library` ) this.#onTemplatesChanged();
@@ -346,41 +327,24 @@ export class ParticleStudio extends HandlebarsApplicationMixin(ApplicationV2) {
     this.#settingHooks = [["createSetting", Hooks.on("createSetting", onSetting)], ["updateSetting", Hooks.on("updateSetting", onSetting)]];
   }
 
-
-  /** @override */
-  render(options, _options) {
-    // Never under an open dropdown (it would snap shut): the redraw follows once a choice is made
-    const force = (options === true) || options?.force;
-    if ( this.rendered && !force && this.#choices.hold() ) return Promise.resolve(this);
-    return super.render(options, _options);
-  }
-
-  /** @override */
-  setPosition(position) {
-    const out = super.setPosition(position);
-    rememberPosition(this, WINDOW_KEY);
-    return out;
-  }
-
-  /** @override */
-  _onClose(options) {
-    super._onClose(options);
-    savePosition(this, WINDOW_KEY);
+  /** @override (closed for map work, the same studio, unsaved edits and all, opens again) */
+  _tearDown() {
     for ( const [name, id] of this.#settingHooks ) Hooks.off(name, id);
     this.#settingHooks = [];
     this.#mold.destroy();
     this.#collision.destroy();
     this.#preview.destroy();
-    // Closed for map work: the same studio (with its unsaved edits) opens again
-    if ( options?.mapWork ) return;
-    this.discard();
-    discardOtherViews(this);
   }
 
-  /** The window was closed for good: let go of this studio and its unsaved edits. */
+  /** @override (its unsaved edits go: the tools use saved items again) */
   discard() {
-    if ( ParticleStudio.#instance === this ) ParticleStudio.#instance = null;
+    super.discard();
+    if ( State.live === this.#live ) State.dropDrafts();
   }
+
+  /** The tools use this studio's unsaved edits of the item they use, as they are now. */
+  #live = tab => ((ParticleStudio.instance === this) && this.#dirty[tab] && this.#draft[tab]
+    && (this.#draft[tab].id === State.selected[tab]) ? this.#draft[tab] : null);
 
   #showPreview() {
     const item = this.#current();
@@ -686,19 +650,14 @@ export class ParticleStudio extends HandlebarsApplicationMixin(ApplicationV2) {
     ui.notifications.info("KPE.Info.ClickToPlace", {localize: true});
   }
 
+  /** Try a burst on this screen only (on the selected token, or the middle of the view). */
   static #onBurst() {
     const t = selectedTokens()[0];
     const point = t ? t.center : {x: canvas.stage.pivot.x, y: canvas.stage.pivot.y};
-    this.api.burst(this.#current("emitters"), point, {source: t?.document.getFlag(MODULE_ID, "particle")?.preset});
-  }
-
-  static async #onUndo() {
-    await game.modules.get(HUB_ID)?.api?.history?.undo();
-    this.render();
-  }
-
-  static #onOpenManager() {
-    this.api.openManager();
+    const emitter = Library.get("emitters", this.#current("emitters"));
+    if ( !emitter ) return;
+    Emitters.playBurst({emitter, point: {x: point.x, y: point.y}, source: t?.document.getFlag(MODULE_ID, "particle")?.preset,
+      sceneId: canvas.scene?.id});
   }
 
   static #onWallPalette(_event, target) {

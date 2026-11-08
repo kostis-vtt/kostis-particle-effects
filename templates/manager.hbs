@@ -269,7 +269,7 @@
         </div>
         {{/if}}
         <h4 class="kfp-subhead">Play a template</h4>
-        <p class="kfp-hint">Attacks fly at the tokens you target (T: {{motion.targets}} now); orbits circle the first one.</p>
+        <p class="kfp-hint">Attacks fly at the tokens you target (<span data-count="targets">{{motion.targets}}</span> now: right-click tokens with the Cast tool, or press T over them); orbits circle the first one.</p>
         <div class="kpm-inline">
           <select name="motion.template">{{#each motion.templates}}<option value="{{value}}" {{#if selected}}selected{{/if}}>{{label}}</option>{{/each}}</select>
           <button type="button" class="kfp-btn kfp-small kfp-primary" data-action="applyTemplate"><i class="fa-solid fa-play" inert></i> Play</button>

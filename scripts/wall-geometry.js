@@ -235,7 +235,7 @@ export function revealWindow(reveal, {length, closed, grid, elapsed=0, head=null
 }
 
 /** Ramer–Douglas–Peucker on a flat point array. */
-function simplifyFlat(P, epsilon) {
+export function simplifyFlat(P, epsilon) {
   const n = P.length / 2;
   if ( n < 3 ) return Array.from({length: n}, (_, i) => [P[2 * i], P[(2 * i) + 1]]);
   const keep = new Uint8Array(n);

@@ -1,8 +1,11 @@
 // What the GM accepts from players through the relay. Players only reach the scene they are viewing, and their
 // requests are trimmed to what the module itself would send (a player could send anything).
 
-import {FLAG_EMITTERS, FLAG_PARTICLE, HUB_ID, MODULE_ID} from "./const.js";
+import {FLAG_EMITTERS, FLAG_PARTICLE, FLAG_SPAWN, HUB_ID, MODULE_ID} from "./const.js";
 import {ownershipOf, particleActorId} from "./ownership.js";
+import {ParticleTokens} from "./tokens.js";
+import {LIFETIMES} from "./effect-presets.js";
+import {normalizePreset} from "./presets.js";
 
 /** Most particles one request may make. */
 export const RELAY_LIMIT = 48;
@@ -58,9 +61,18 @@ export function playerCast(payload, user) {
   };
 }
 
+/** A cast's bookkeeping on a restored particle: its own fields only. */
+function spawnOf(raw, user) {
+  if ( !raw || (typeof raw !== "object") ) return undefined;
+  return {cast: id(raw.cast) ?? "restored", lifetime: raw.lifetime in LIFETIMES ? raw.lifetime : "forever",
+    until: raw.until == null ? null : finite(raw.until), at: finite(raw.at), impact: typeof raw.impact === "string" ? raw.impact.slice(0, 64) : null,
+    caster: id(raw.caster), by: user.id};
+}
+
 /**
- * Particles to bring back (undoing a removal): only particles the player made, with images the module made, never
- * linked to an actor and never with vision.
+ * Particles to bring back (undoing a removal): only particles the player made, with images the module made. They are
+ * made again the way the module makes particles (its light, no vision, on the shared particle actor, controlled by
+ * the player alone), keeping only where they were, how big and turned: nothing else a request carries is used.
  */
 export function playerRestore(scene, data, user) {
   const list = (Array.isArray(data) ? data : []).filter(d => d && id(d._id) && !scene.tokens.has(d._id));
@@ -70,11 +82,21 @@ export function playerRestore(scene, data, user) {
     const p = d.flags?.[MODULE_ID]?.[FLAG_PARTICLE];
     return p && (p.by === user.id) && String(d.texture?.src ?? "").startsWith(dir);
   }).map(d => {
-    const flags = {...d.flags, [MODULE_ID]: {...d.flags[MODULE_ID], [FLAG_EMITTERS]: emittersOf(d.flags[MODULE_ID][FLAG_EMITTERS])}};
-    if ( !flags[MODULE_ID][FLAG_EMITTERS] ) delete flags[MODULE_ID][FLAG_EMITTERS];
+    const mine = d.flags[MODULE_ID];
+    const particle = mine[FLAG_PARTICLE];
+    const preset = normalizePreset(particle.preset);
     // Back on the shared particle actor (when it exists), controlled by the player alone
     const actorId = particleActorId();
     const control = actorId ? {actorId, actorLink: false, delta: {ownership: ownershipOf([user.id])}} : {actorId: null, actorLink: false, delta: null};
-    return {...d, flags, ...control, sight: {enabled: false}, detectionModes: []};
+    const size = v => Math.clamp(finite(v, preset.token.size), 0.1, 100);
+    const scale = v => Math.clamp(finite(v, 1), 0.05, 20);
+    const data = ParticleTokens.tokenData(preset, {scene, center: {x: 0, y: 0}, src: String(d.texture.src), size: size(d.width),
+      elevation: finite(d.elevation), disposition: [-2, -1, 0, 1].includes(d.disposition) ? d.disposition : undefined,
+      variant: [0, 1, 2].includes(particle.variant) ? particle.variant : 0, spawn: spawnOf(mine[FLAG_SPAWN], user),
+      emitters: emittersOf(mine[FLAG_EMITTERS]), name: typeof d.name === "string" ? d.name.slice(0, 80) : undefined, by: user.id, control});
+    data.texture.scaleX = scale(d.texture?.scaleX);
+    data.texture.scaleY = scale(d.texture?.scaleY);
+    return {...data, ...control, _id: d._id, x: finite(d.x), y: finite(d.y), width: size(d.width), height: size(d.height),
+      rotation: finite(d.rotation) % 360, alpha: Math.clamp(finite(d.alpha, 1), 0, 1), detectionModes: []};
   });
 }

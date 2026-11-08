@@ -2,6 +2,7 @@
 // the ends of walls (doors' edges included) and to the grid's corners, centres and side middles, when one is close.
 // It is on unless switched off in the tool's guide; Shift does the opposite of the switch while held.
 
+import {onThisLevel} from "./levels.js";
 import {MODULE_ID} from "./const.js";
 
 export const SETTING_SNAP = "snap";
@@ -49,7 +50,8 @@ export function snapPoint(p, {event, skip, walls=true, grid=true}={}) {
     let best = null;
     let bestD = reach;
     for ( const w of canvas.scene?.walls ?? [] ) {
-      if ( skip?.(w) ) continue;
+      // (Only walls on the level being viewed)
+      if ( skip?.(w) || !onThisLevel(w) ) continue;
       const c = w.c;
       for ( const [x, y] of [[c[0], c[1]], [c[2], c[3]]] ) {
         const d = Math.hypot(x - p.x, y - p.y);

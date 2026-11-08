@@ -5,7 +5,7 @@
     <button type="button" class="{{#if active}}active{{/if}}" data-action="switchTab" data-tab="{{key}}"><i class="{{icon}}" inert></i> {{label}}</button>
     {{/each}}
     <span class="kpe-tabs-info kfp-muted">
-      <i class="fa-solid fa-users" inert></i> {{selected}} selected &nbsp; <i class="fa-solid fa-crosshairs" inert></i> {{targets}} targeted
+      <i class="fa-solid fa-users" inert></i> <span data-count="selected">{{selected}}</span> selected &nbsp; <i class="fa-solid fa-crosshairs" inert></i> <span data-count="targets">{{targets}}</span> targeted
     </span>
     <span class="kpe-tabs-actions">
       <button type="button" class="kfp-btn kfp-small" data-action="undo" {{#unless undo}}disabled{{/unless}} data-tooltip="{{#if undo}}Undo: {{undo}} (Ctrl+Z){{else}}Nothing to undo{{/if}}"><i class="fa-solid fa-rotate-left" inert></i> Undo</button>
@@ -185,7 +185,7 @@
         {{#if editor.effects}}
         <div class="kpe-actions">
           <button type="button" class="kfp-btn kfp-primary kfp-big" data-action="castEffect" data-tooltip="Cast from the selected token at your targets"><i class="fa-solid fa-wand-magic-sparkles" inert></i> Cast</button>
-          <span class="kfp-muted kpe-cast-hint">Select the caster, target (T) who it hits, then Cast.</span>
+          <span class="kfp-muted kpe-cast-hint">Select the caster, target who it hits (with the Cast tool: right-click them), then Cast.</span>
         </div>
         {{#unless editor.animator}}
         <p class="kfp-hint"><i class="fa-solid fa-triangle-exclamation" inert></i> Enable Kostis's Actual Animator to give effects motion paths.</p>

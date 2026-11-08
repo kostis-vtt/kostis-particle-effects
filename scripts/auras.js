@@ -1,11 +1,10 @@
 // Auras: animated looks drawn around a token (a ring of fire, a rune circle underfoot, a shield bubble), stored in
 // the token's flags so everyone sees them. They follow the token's displayed position, including animator motion.
 
-import {FLAG_AURAS, MODULE_ID} from "./const.js";
+import {FLAG_AURAS, MODULE_ID, TOKENS_LAYER} from "./const.js";
 import {normalizePreset} from "./presets.js";
 import {LiveTextures} from "./textures.js";
 
-const TOKENS_LAYER = 700;
 
 /** Normalize one aura entry. */
 export function normalizeAura(a={}) {
@@ -48,7 +47,7 @@ export class Auras {
       }
       if ( !entry ) {
         const user = `${token.id}.aura.${id}`;
-        const rt = LiveTextures.acquire(def.preset, user, {px});
+        const rt = LiveTextures.acquire(def.preset, user, {px, visible: () => !token.destroyed && (token.visible !== false)});
         const container = new foundry.canvas.primary.PrimaryCanvasParticleContainer();
         const sprite = new PIXI.Sprite(rt);
         sprite.anchor.set(0.5);

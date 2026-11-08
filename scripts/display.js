@@ -3,11 +3,10 @@
 // wall would vanish); or seen always, drawn above the walls' shadows and the fog of war (in the tokens' layer, under
 // the tokens or over them). Obstacles move freely through their own walls.
 
-import {FLAG_PARTICLE, MODULE_ID} from "./const.js";
+import {FLAG_PARTICLE, MODULE_ID, TOKENS_LAYER} from "./const.js";
 import {shapeSamplePoints} from "./shape-frame.js";
 
 /** Foundry's sort layer for tokens; particles behind them sit just under it (still above tiles and drawings). */
-const TOKENS_LAYER = 700;
 export const BELOW_TOKENS = TOKENS_LAYER - 5;
 
 /** A token's stored particle preset (raw), or null. */
@@ -88,16 +87,16 @@ export class ParticleDisplay {
   }
 
   /** A token object is going away: its copy goes too. */
+  /** A token object is going away: its overlay goes with it. */
   static forget(token) {
     const sprite = this.#overlays.get(token);
     this.#overlays.delete(token);
     if ( sprite && !sprite.destroyed ) sprite.destroy();
   }
 
+  /** The token is no longer seen always: its overlay goes, and its own picture shows again. */
   static #dropOverlay(token) {
-    const sprite = this.#overlays.get(token);
-    this.#overlays.delete(token);
-    if ( sprite && !sprite.destroyed ) sprite.destroy();
+    this.forget(token);
     if ( token.mesh ) token.mesh.renderable = true;
   }
 
@@ -130,13 +129,15 @@ export class ParticleDisplay {
     if ( TokenDocument?.prototype?.getVisibilityTestPoints ) {
       wrap("foundry.documents.TokenDocument.prototype.getVisibilityTestPoints", TokenDocument.prototype, "getVisibilityTestPoints",
         function(wrapped, data={}) {
-          const points = wrapped(data);
-          if ( !rawPreset(this) ) return points;
-          const elevation = points[0]?.elevation ?? this.elevation ?? 0;
+          const raw = rawPreset(this);
+          // (Small plain particles: Foundry's own point is enough. Asked every frame a vision source moves, so the
+          // rest skip Foundry's points, which it works out with a sight test of their own, and use the shape's)
+          if ( !raw || (!raw.outline && (Math.max(data.width ?? this.width, data.height ?? this.height) < 1)) ) return wrapped(data);
           try {
+            const elevation = this.getMovementOrigin?.(data)?.elevation ?? data.elevation ?? this.elevation ?? 0;
             return shapeSamplePoints(this, {data}).map(p => ({x: p.x, y: p.y, elevation}));
           } catch(err) {
-            return points;
+            return wrapped(data);
           }
         });
     }

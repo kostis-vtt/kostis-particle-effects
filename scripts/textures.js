@@ -19,7 +19,10 @@ function renderTo(mesh, rt, renderer=canvas.app.renderer) {
 }
 
 export class LiveTextures {
-  /** @type {Map<string, {key, preset, rt, mesh, users: Set<string>, phase: number, idleSince: number|null}>} */
+  /**
+   * Each user may say when it is seen (a hidden or culled token's texture needs no new frames).
+   * @type {Map<string, {key, preset, rt, mesh, users: Map<string, (() => boolean)|null>, phase: number, idleSince: number|null}>}
+   */
   static #entries = new Map();
 
   static #running = false;
@@ -32,6 +35,9 @@ export class LiveTextures {
   /** Multiplier on texture resolution. */
   static quality = 1;
 
+  /** The biggest live texture (quality included). */
+  static MAX = 2048;
+
   /**
    * The texture size for a look shown `px` pixels wide (at zoom 1): its own resolution, doubled for big tokens until
    * it covers them (2048 at most).
@@ -42,8 +48,13 @@ export class LiveTextures {
     return res;
   }
 
+  /** The size a look's live texture is made at: its tier at this quality, no bigger than MAX. */
+  static resOf(preset, px=0) {
+    return Math.min(this.MAX, Math.max(32, Math.round(this.tierOf(preset, px) * this.quality)));
+  }
+
   static keyOf(preset, variant=0, px=0) {
-    return `${keyHash(preset)}:${variant}:${this.tierOf(normalizePreset(preset), px)}`;
+    return `${keyHash(preset)}:${variant}:${this.resOf(normalizePreset(preset), px)}`;
   }
 
   /**
@@ -51,7 +62,7 @@ export class LiveTextures {
    * changes (a new texture for every step of a slider or a dragged point would pile up).
    */
   static editKey(id, preset, px=0) {
-    return `edit:${id}:${this.tierOf(normalizePreset(preset), px)}`;
+    return `edit:${id}:${this.resOf(normalizePreset(preset), px)}`;
   }
 
   static get size() {
@@ -70,22 +81,23 @@ export class LiveTextures {
    * @param {object} [options]
    * @param {number} [options.variant]   Variants of one look run out of phase so a crowd doesn't pulse in sync
    * @param {string} [options.key]       A texture of its own (editKey) that takes this look
+   * @param {() => boolean} [options.visible]   Whether the user is seen now (none: always)
    */
-  static acquire(preset, user, {variant=0, px=0, key}={}) {
+  static acquire(preset, user, {variant=0, px=0, key, visible}={}) {
     preset = normalizePreset(preset);
     const own = !!key;
     key ??= this.keyOf(preset, variant, px);
     let e = this.#entries.get(key);
     if ( e && own ) this.update(key, preset);
     if ( !e ) {
-      const res = Math.max(32, Math.round(this.tierOf(preset, px) * this.quality));
+      const res = this.resOf(preset, px);
       const rt = PIXI.RenderTexture.create({width: res, height: res, resolution: 1});
       const mesh = createParticleMesh(preset, res, 0);
-      e = {key, preset, rt, mesh, users: new Set(), phase: variant * 1.618, idleSince: null};
+      e = {key, preset, rt, mesh, users: new Map(), phase: variant * 1.618, idleSince: null};
       this.#entries.set(key, e);
       this.#render(e, now());
     }
-    e.users.add(user);
+    e.users.set(user, visible ?? null);
     e.idleSince = null;
     this.#start();
     return e.rt;
@@ -125,13 +137,26 @@ export class LiveTextures {
     this.#last = t;
     for ( const e of this.#entries.values() ) {
       if ( e.users.size ) {
-        this.#render(e, t);
+        if ( this.#seen(e) ) this.#render(e, t);
         continue;
       }
       // Free textures nobody has used for a while
       if ( (e.idleSince !== null) && ((t - e.idleSince) > 5) ) this.#destroy(e);
     }
     if ( !this.#entries.size ) this.stop();
+  }
+
+  /** Someone using the texture is seen now. */
+  static #seen(e) {
+    for ( const visible of e.users.values() ) {
+      if ( !visible ) return true;
+      try {
+        if ( visible() ) return true;
+      } catch(err) {
+        return true;
+      }
+    }
+    return false;
   }
 
   static #destroy(e) {
@@ -232,11 +257,13 @@ const particleTextures = new Map();
  * Static textures of a look for emitters: a few variants (different seeds and moments) so a stream of particles
  * doesn't look stamped. Kept on the GPU, never uploaded.
  */
-export function emitterTextures(preset, {variants=3, size, renderer}={}) {
+export function emitterTextures(preset, {variants=3, size, renderer, cache=true}={}) {
   preset = normalizePreset(preset);
   const res = size ?? Math.min(128, preset.res);
+  // (Not kept: textures for another renderer, and ones for a passing preview, which its user destroys)
+  const keep = cache && !renderer;
   const k = `${keyHash(preset)}:${variants}:${res}${renderer ? ":own" : ""}`;
-  let list = renderer ? null : particleTextures.get(k);
+  let list = keep ? particleTextures.get(k) : null;
   if ( list && list.every(t => t.valid && !t.baseTexture.destroyed) ) return list;
   list = [];
   for ( let i = 0; i < variants; i++ ) {
@@ -247,7 +274,7 @@ export function emitterTextures(preset, {variants=3, size, renderer}={}) {
     mesh.destroy();
     list.push(rt);
   }
-  if ( !renderer ) particleTextures.set(k, list);
+  if ( keep ) particleTextures.set(k, list);
   return list;
 }
 

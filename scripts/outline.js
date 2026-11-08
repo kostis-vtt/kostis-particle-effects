@@ -4,6 +4,8 @@
 // (rings, glows, rune bands, shields) follows the outline's edges. Pure functions: the studio, the manager and the map
 // tool all edit outlines through these.
 
+import {simplifyFlat} from "./wall-geometry.js";
+
 /** Fewest and most nodes an outline may have. */
 export const OUTLINE_NODES = {min: 3, max: 48};
 
@@ -195,6 +197,25 @@ function signedDepth(pts, px, py) {
   }
   const d = Math.sqrt(best);
   return hit ? d : -d;
+}
+
+/** Fields worked out lately, by outline: working one out takes milliseconds, and a molded look asks for it often. */
+const fieldCache = new Map();
+
+/** An outline's field (shapeField), kept for when it is asked again. Read-only: shared by every caller. */
+export function cachedField(o) {
+  if ( !o?.nodes ) return null;
+  const key = outlineKey(o);
+  if ( fieldCache.has(key) ) {
+    const f = fieldCache.get(key);
+    fieldCache.delete(key);
+    fieldCache.set(key, f);
+    return f;
+  }
+  const f = shapeField(o);
+  fieldCache.set(key, f);
+  if ( fieldCache.size > 32 ) fieldCache.delete(fieldCache.keys().next().value);
+  return f;
 }
 
 /**
@@ -406,13 +427,6 @@ export function moveOutline(o, dx, dy) {
   return {nodes: o.nodes.map(n => node(n.x + dx, n.y + dy, n.smooth))};
 }
 
-/** Scale and turn the whole outline about the centre. */
-export function transformOutline(o, {scale=1, angle=0}={}) {
-  const c = Math.cos(angle);
-  const s = Math.sin(angle);
-  return {nodes: o.nodes.map(n => node(((n.x * c) - (n.y * s)) * scale, ((n.x * s) + (n.y * c)) * scale, n.smooth))};
-}
-
 /** Remove a node (an outline keeps at least three). */
 export function removeNode(o, i) {
   if ( o.nodes.length <= OUTLINE_NODES.min ) return o;
@@ -483,34 +497,8 @@ function simplifyLoop(points, epsilon) {
       far = i;
     }
   }
-  const half = (list) => {
-    const keep = new Uint8Array(list.length);
-    keep[0] = keep[list.length - 1] = 1;
-    const stack = [[0, list.length - 1]];
-    while ( stack.length ) {
-      const [a, b] = stack.pop();
-      const A = list[a];
-      const B = list[b];
-      const ex = B.x - A.x;
-      const ey = B.y - A.y;
-      const L2 = (ex * ex) + (ey * ey);
-      let best = -1;
-      let bd = epsilon;
-      for ( let i = a + 1; i < b; i++ ) {
-        const t = L2 > 0 ? clamp((((list[i].x - A.x) * ex) + ((list[i].y - A.y) * ey)) / L2, 0, 1) : 0;
-        const d = Math.hypot(list[i].x - (A.x + (ex * t)), list[i].y - (A.y + (ey * t)));
-        if ( d > bd ) {
-          bd = d;
-          best = i;
-        }
-      }
-      if ( best >= 0 ) {
-        keep[best] = 1;
-        stack.push([a, best], [best, b]);
-      }
-    }
-    return list.filter((_, i) => keep[i]);
-  };
+  // (Each half simplified like any line)
+  const half = list => simplifyFlat(Float64Array.from(list.flatMap(p => [p.x, p.y])), epsilon).map(([x, y]) => ({x, y}));
   const first = half(points.slice(0, far + 1));
   const second = half([...points.slice(far), points[0]]);
   return [...first, ...second.slice(1, -1)];

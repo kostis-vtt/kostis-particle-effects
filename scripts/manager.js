@@ -2,9 +2,10 @@
 // with a full editor for the selection: its look (edited live on the map), token settings and light, attached
 // auras and emitters, its animator motion, and how long it lasts.
 
-import {ANIMATOR_ID, DEL, FLAG_AURAS, FLAG_EMITTERS, FLAG_PARTICLE, FLAG_SPAWN, HUB_ID, MODULE_ID, MODULE_TITLE, NO_HISTORY} from "./const.js";
+import {ANIMATOR_ID, DEL, FLAG_AURAS, FLAG_EMITTERS, FLAG_PARTICLE, FLAG_SPAWN, HUB_ID, MODULE_ID, MODULE_TITLE,
+  NO_HISTORY, animatorApi} from "./const.js";
 import {KINDS} from "./shader.js";
-import {LOOK_FIELDS, PALETTE_PRESETS, TOKEN_LAYERS, TOKEN_SEEN, normalizePreset} from "./presets.js";
+import {LIGHT_ANIMATIONS, LOOK_FIELDS, PALETTE_PRESETS, TOKEN_LAYERS, TOKEN_SEEN, normalizePreset} from "./presets.js";
 import {normalizeAura} from "./auras.js";
 import {Library} from "./library.js";
 import {ParticleTokens} from "./tokens.js";
@@ -17,9 +18,9 @@ import {MoldControls, outlineToolsContext} from "./outline-editor.js";
 import {particleToSeal} from "./seal.js";
 import {centreUpdate, frameOf, toWorld} from "./shape-frame.js";
 import {CollisionControls} from "./collision-editor.js";
+import {saveCollision} from "./collision-tool.js";
 import {lineSegments, normalizeCollision} from "./collision.js";
-import {ChoiceGuard, VIEW_ACTIONS, WINDOW_KEY, closeForMapWork, discardOtherViews, help, registerView, rememberPosition, savePosition, savedPosition,
-  viewsContext} from "./window-ui.js";
+import {LOOK_GROUPS, VIEW_ACTIONS, WindowView, closeForMapWork, fmt, help, registerView, selectOptions, viewsContext} from "./window-ui.js";
 
 const L = (key, data) => (data ? game.i18n.format(`KPE.Undo.${key}`, data) : game.i18n.localize(`KPE.Undo.${key}`));
 /** Token fields each setting changes (for undo). */
@@ -30,7 +31,6 @@ const TOKEN_FIELDS = {
 };
 /** Token settings that live in a particle's preset. */
 const PRESET_TOKEN_KEYS = ["layer", "seen"];
-const selectOptions = (record, value) => Object.entries(record).map(([k, v]) => ({value: k, label: v, selected: k === value}));
 
 /** A look for one particle: the look's own, with the particle's own settings (drawing order, who sees it, collision). */
 function lookFor(preset, doc) {
@@ -41,13 +41,6 @@ function lookFor(preset, doc) {
 
 const {ApplicationV2, HandlebarsApplicationMixin, DialogV2} = foundry.applications.api;
 
-const LOOK_GROUPS = [
-  {label: "Body", keys: ["size", "shape"]},
-  {label: "Pattern", keys: ["scale", "detail", "warp", "veins"]},
-  {label: "Motion", keys: ["swirl", "spin", "pulse", "pulseRate"]},
-  {label: "Light", keys: ["glow", "core", "rim", "sparkle", "alpha"]}
-];
-const LIGHT_ANIMATIONS = ["none", "pulse", "torch", "flame", "wave", "fog", "energy"];
 const FILTERS = {
   all: {label: "All", icon: "fa-solid fa-layer-group"},
   particles: {label: "Particles", icon: "fa-solid fa-circle-nodes"},
@@ -55,12 +48,9 @@ const FILTERS = {
   moving: {label: "Animated", icon: "fa-solid fa-route"},
   spawned: {label: "From casts", icon: "fa-solid fa-wand-magic-sparkles"}
 };
-const fmt = (v, step) => (step >= 1 ? String(Math.round(v)) : Number(v).toFixed(step >= 0.1 ? 1 : 2));
-const kaa = () => (game.modules.get(ANIMATOR_ID)?.active ? game.modules.get(ANIMATOR_ID).api : null);
+const kaa = () => animatorApi();
 
-export class ParticleManager extends HandlebarsApplicationMixin(ApplicationV2) {
-
-  static #instance = null;
+export class ParticleManager extends WindowView(HandlebarsApplicationMixin(ApplicationV2)) {
 
   static DEFAULT_OPTIONS = {
     id: "kpe-manager",
@@ -75,7 +65,6 @@ export class ParticleManager extends HandlebarsApplicationMixin(ApplicationV2) {
       toggleRow: ParticleManager.#onToggleRow,
       selectAll: ParticleManager.#onSelectAll,
       selectNone: ParticleManager.#onSelectNone,
-      openStudio: ParticleManager.#onStudio,
       placeNew: ParticleManager.#onPlaceNew,
       clearScene: ParticleManager.#onClearScene,
       usePalette: ParticleManager.#onPalette,
@@ -100,7 +89,6 @@ export class ParticleManager extends HandlebarsApplicationMixin(ApplicationV2) {
       duplicate: ParticleManager.#onDuplicate,
       toggleHidden: ParticleManager.#onToggleHidden,
       deleteSelected: ParticleManager.#onDelete,
-      undo: ParticleManager.#onUndo,
       moldToggle: ParticleManager.#onMold,
       moldDraw: ParticleManager.#onMold,
       moldSharp: ParticleManager.#onMold,
@@ -130,15 +118,10 @@ export class ParticleManager extends HandlebarsApplicationMixin(ApplicationV2) {
    * @param {string} [options.tab]
    */
   static open({tokens, tab, position}={}) {
-    this.#instance ??= new this({position: position ?? savedPosition(WINDOW_KEY)});
-    if ( tokens?.length ) this.#instance.select(tokens);
-    if ( tab ) this.#instance.#tab = tab;
-    this.#instance.render({force: true, ...(position ? {position} : {})});
-    return this.#instance;
-  }
-
-  static get instance() {
-    return this.#instance;
+    return this.show(position, app => {
+      if ( tokens?.length ) app.select(tokens);
+      if ( tab ) app.#tab = tab;
+    });
   }
 
   #tab = "look";
@@ -165,8 +148,6 @@ export class ParticleManager extends HandlebarsApplicationMixin(ApplicationV2) {
   #controlPending = false;
 
   #preview = new Preview();
-
-  #choices = new ChoiceGuard(() => this.render());
 
   /** Molding the selected particles' outline by hand, over the preview (shown live on the map). */
   #mold = new MoldControls({
@@ -220,9 +201,9 @@ export class ParticleManager extends HandlebarsApplicationMixin(ApplicationV2) {
   }
 
   /** Select tokens in the list (and on the canvas). */
-  select(ids, {add=false}={}) {
+  select(ids) {
     const before = this.#selected.join(",");
-    this.#selected = add ? [...new Set([...this.#selected, ...ids])] : [...new Set(ids)];
+    this.#selected = [...new Set(ids)];
     if ( this.#selected.join(",") !== before ) this.#dropDraft();
     if ( this.#syncCanvas && canvas.ready ) this.#controlOnCanvas();
   }
@@ -242,12 +223,17 @@ export class ParticleManager extends HandlebarsApplicationMixin(ApplicationV2) {
       for ( const d of this.#docs() ) d.object?.control({releaseOthers: false});
     } finally {
       this.#controlling = false;
+      this.#echoUntil = Date.now() + 400;
     }
   }
+
+  /** The map's answer to a selection this window just made (it comes back a moment later): not a change to follow. */
+  #echoUntil = 0;
 
   /** The canvas selection changed (outside this window). */
   onCanvasControl() {
     if ( this.#controlling || !this.#syncCanvas ) return;
+    if ( Date.now() < this.#echoUntil ) return;
     const listed = new Set(this.#listed().map(d => d.id));
     const picked = selectedTokens().map(t => t.id).filter(id => listed.has(id));
     if ( picked.length ) {
@@ -260,7 +246,12 @@ export class ParticleManager extends HandlebarsApplicationMixin(ApplicationV2) {
 
   /** Forget the unsaved look (and stop showing it on the map). */
   #dropDraft() {
-    if ( this.#draft ) ParticleTokens.previewLook(ParticleTokens.previewing, null);
+    // (Only this window's own unsaved look leaves the map: another tool's preview, e.g. the Mold tool's, stays)
+    if ( this.#draft?._dirty && this.#draftFor ) {
+      const mine = new Set(this.#draftFor.split(","));
+      const shown = ParticleTokens.previewing.filter(id => mine.has(id));
+      if ( shown.length ) ParticleTokens.previewLook(shown, null);
+    }
     this.#draft = null;
     this.#draftFor = "";
   }
@@ -487,42 +478,20 @@ export class ParticleManager extends HandlebarsApplicationMixin(ApplicationV2) {
     await super._onFirstRender(context, options);
     this.element.addEventListener("input", event => this.#onInput(event));
     this.element.addEventListener("change", event => this.#onChange(event));
-    this.#choices.watch(this.element);
   }
 
-  /** @override */
-  render(options, _options) {
-    // Never under an open dropdown (it would snap shut): the redraw follows once a choice is made
-    const force = (options === true) || options?.force;
-    if ( this.rendered && !force && this.#choices.hold() ) return Promise.resolve(this);
-    return super.render(options, _options);
-  }
-
-  /** @override */
-  setPosition(position) {
-    const out = super.setPosition(position);
-    rememberPosition(this, WINDOW_KEY);
-    return out;
-  }
-
-  /** @override */
-  _onClose(options) {
-    super._onClose(options);
-    savePosition(this, WINDOW_KEY);
+  /** @override (closed for map work, the same manager, its unsaved look still shown on the map, opens again) */
+  _tearDown() {
     this.#mold.destroy();
     this.#collision.destroy();
     this.#clearCollisionLines();
     this.#preview.destroy();
-    // Closed for map work: the same manager (with its unsaved look, still shown on the map) opens again
-    if ( options?.mapWork ) return;
-    this.discard();
-    discardOtherViews(this);
   }
 
-  /** The window was closed for good: its unsaved look leaves the map, and the manager is let go. */
+  /** @override (its unsaved look leaves the map) */
   discard() {
     this.#dropDraft();
-    if ( ParticleManager.#instance === this ) ParticleManager.#instance = null;
+    super.discard();
   }
 
   /* -------------------------------------------- */
@@ -627,14 +596,8 @@ export class ParticleManager extends HandlebarsApplicationMixin(ApplicationV2) {
     this.#liveCollision = collision;
     this.#drawCollision();
     if ( !final ) return;
-    const parts = this.#particles();
-    const scene = this.scene;
     try {
-      if ( !parts.length ) return;
-      const before = snapshot(parts);
-      await scene.updateEmbeddedDocuments("Token", parts.map(d => ({_id: d.id,
-        [`flags.${MODULE_ID}.${FLAG_PARTICLE}.preset.collision`]: collision})), {[NO_HISTORY]: true});
-      remember(L("Collision", {count: parts.length}), () => restore(scene, before), scene);
+      await saveCollision(this.#particles(), collision);
     } finally {
       this.#liveCollision = null;
       this.render();
@@ -717,10 +680,11 @@ export class ParticleManager extends HandlebarsApplicationMixin(ApplicationV2) {
       const u = {_id: d.id};
       switch ( key ) {
         case "size": {
+          // (About its centre, as Foundry has it: on hex grids not simply half its size in)
           const s = Math.max(0.1, Math.min(100, value));
-          const cx = d.x + ((d.width * grid) / 2);
-          const cy = d.y + ((d.height * grid) / 2);
-          Object.assign(u, {width: s, height: s, x: cx - ((s * grid) / 2), y: cy - ((s * grid) / 2)});
+          const c = d.getCenterPoint?.() ?? {x: d.x + ((d.width * grid) / 2), y: d.y + ((d.height * grid) / 2)};
+          const box = d.getSize?.({width: s, height: s}) ?? {width: s * grid, height: s * grid};
+          Object.assign(u, {width: s, height: s, x: c.x - (box.width / 2), y: c.y - (box.height / 2)});
           break;
         }
         case "lightRadius":
@@ -732,8 +696,7 @@ export class ParticleManager extends HandlebarsApplicationMixin(ApplicationV2) {
         case "disposition": u.disposition = Number(value); break;
         case "name": if ( docs.length === 1 ) u.name = value; break;
         case "layer":
-        case "seen":
-        case "obstacle": u[`flags.${MODULE_ID}.${FLAG_PARTICLE}.preset.token.${key}`] = value; break;
+        case "seen": u[`flags.${MODULE_ID}.${FLAG_PARTICLE}.preset.token.${key}`] = value; break;
         default: u[key] = value;
       }
       return u;
@@ -835,10 +798,6 @@ export class ParticleManager extends HandlebarsApplicationMixin(ApplicationV2) {
   static #onSelectNone() {
     this.select([]);
     this.render();
-  }
-
-  static #onStudio() {
-    game.modules.get(MODULE_ID).api.openStudio();
   }
 
   static #onPlaceNew() {
@@ -1015,11 +974,6 @@ export class ParticleManager extends HandlebarsApplicationMixin(ApplicationV2) {
   /*  Actions: selection                          */
   /* -------------------------------------------- */
 
-  static async #onUndo() {
-    await game.modules.get(HUB_ID)?.api?.history?.undo();
-    this.render();
-  }
-
   static #onControl() {
     this.#controlOnCanvas({activate: true});
   }
@@ -1056,14 +1010,10 @@ export class ParticleManager extends HandlebarsApplicationMixin(ApplicationV2) {
     this.render();
   }
 
+  /** The list's Hide button: the same as the Token tab's Hidden box, for the selected tokens. */
   static async #onToggleHidden() {
     const docs = this.#docs();
-    const hide = !docs.every(d => d.hidden);
-    const scene = this.scene;
-    const before = snapshot(docs, ["hidden"]);
-    await scene.updateEmbeddedDocuments("Token", docs.map(d => ({_id: d.id, hidden: hide})), {[NO_HISTORY]: true});
-    remember(L(hide ? "Hide" : "Show", {count: docs.length}), () => restore(scene, before), scene);
-    this.render();
+    if ( docs.length ) await this.#editToken("hidden", !docs.every(d => d.hidden));
   }
 
   static async #onDelete() {

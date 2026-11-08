@@ -2,7 +2,7 @@
 // (walls that meet end to end make one run; open doors leave a gap) or along an animator path. For effects on paths,
 // the active GM keeps real Foundry walls in step with the ones that block movement or sight, on every scene.
 
-import {ANIMATOR_ID, FLAG_WALLS, FLAG_WALL_EFFECT, HUB_ID, MODULE_ID, NO_HISTORY} from "./const.js";
+import {FLAG_WALLS, FLAG_WALL_EFFECT, HUB_ID, MODULE_ID, TOKENS_LAYER, animatorApi} from "./const.js";
 import {normalizeWall, standsComplete} from "./wall-presets.js";
 import {chainSegments, measureTrack, projectOnTrack, revealWindow, trackPoint, wallSegments} from "./wall-geometry.js";
 import {layersKey, partMeshes, setPartLooks, tickWallParts, updateWallParts, wallParts} from "./wall-render.js";
@@ -11,13 +11,11 @@ import {normalizeEmitter} from "./emitter-presets.js";
 import {emitterParticle, generatorConfig, startGenerator} from "./emitters.js";
 import {emitterTextures} from "./textures.js";
 import {Library} from "./library.js";
+import {KEEP, SceneJob, applyWalls, wallsBy} from "./wall-sync.js";
+import {levelSeen} from "./levels.js";
 
 // Walls follow animator paths (Kostis's Actual Animator 1.3+ provides them as tracks)
-const kaa = () => {
-  const api = game.modules.get(ANIMATOR_ID)?.active ? game.modules.get(ANIMATOR_ID).api : null;
-  return typeof api?.track === "function" ? api : null;
-};
-const TOKENS_LAYER = 700;
+const kaa = () => animatorApi(["track"]);
 
 /** The walls of a scene, normalized, in a stable order. */
 export function sceneWalls(scene=canvas.scene) {
@@ -42,18 +40,20 @@ function isOpenDoor(w) {
   return (w.door > 0) && (w.ds === (CONST.WALL_DOOR_STATES?.OPEN ?? 1));
 }
 
-/** Is a Foundry wall on the level being viewed (v14 scene levels; a wall with none is on every level)? */
-function wallOnViewedLevel(w, scene) {
-  const levels = w.levels ? [...w.levels] : [];
-  const level = canvas?.level;
-  if ( !levels.length || !level || (scene !== canvas.scene) ) return true;
-  return levels.some(id => (id === level.id) || !!level.visibility?.levels?.has?.(id));
+/** The Foundry walls of every effect wall on a scene, by effect wall (worked out once for a whole pass). */
+export function wallGroups(scene=canvas.scene) {
+  return scene?.walls ? wallsBy(scene, FLAG_WALL_EFFECT, f => f.id) : new Map();
 }
 
-/** The measured track a wall follows, or null when it has no walls or path left. */
-export function trackOf(wall, scene=canvas.scene) {
+/**
+ * The measured track a wall follows, or null when it has no walls or path left.
+ * @param {object} wall
+ * @param {Scene} [scene]
+ * @param {Map<string, WallDocument[]>} [groups]   From wallGroups (a pass over many effect walls)
+ */
+export function trackOf(wall, scene=canvas.scene, groups=null) {
   if ( wall.source.kind === "walls" ) {
-    const segs = wallsOf(wall.id, scene).filter(w => !isOpenDoor(w) && wallOnViewedLevel(w, scene))
+    const segs = (groups ? (groups.get(wall.id) ?? []) : wallsOf(wall.id, scene)).filter(w => !isOpenDoor(w) && levelSeen(w.levels, scene))
       .map(w => ({c: [...w.c], order: Number(w.getFlag(MODULE_ID, FLAG_WALL_EFFECT)?.order) || 0}));
     const track = measureTrack(chainSegments(segs));
     return track.length > 0 ? {track, sig: trackSignature(track)} : null;
@@ -74,16 +74,6 @@ function trackSignature(track) {
     h = Math.imul(h ^ (pc.closed ? 1 : 2), 16777619);
   }
   return `${track.pieces.length}:${Math.round(track.length)}:${(h >>> 0).toString(36)}`;
-}
-
-/**
- * Is a wall on the level being viewed (v14 scene levels)? Like tokens: its own level, or one the viewed level can see.
- * Walls without a level show on every level.
- */
-export function onViewedLevel(def) {
-  const level = canvas.level;
-  if ( !def.level || !level ) return true;
-  return (def.level === level.id) || !!level.visibility?.levels?.has?.(def.level);
 }
 
 export class EffectWalls {
@@ -112,7 +102,13 @@ export class EffectWalls {
     if ( !id ) return;
     if ( partial ) this.#overrides.set(id, partial);
     else this.#overrides.delete(id);
-    this.sync();
+    // (Only that wall: a slider's every step lands here)
+    if ( !canvas?.ready ) return;
+    const def = sceneWalls(canvas.scene).find(d => d.id === id);
+    if ( !def ) return this.sync();
+    if ( !this.#syncOne(this.#effective(def), canvas.scene, canvas.scene.dimensions.size) ) this.#drop(id);
+    if ( this.#entries.size ) this.#start();
+    else this.#stop();
   }
 
   /** Bring the drawn walls in line with the scene. */
@@ -121,43 +117,54 @@ export class EffectWalls {
     const scene = canvas.scene;
     const defs = sceneWalls(scene).map(d => this.#effective(d));
     const grid = scene.dimensions.size;
+    const groups = wallGroups(scene);
     const wanted = new Set();
     for ( const def of defs ) {
-      if ( def.hidden && !game.user.isGM ) continue;
-      if ( !onViewedLevel(def) ) continue;
-      const geo = trackOf(def, scene);
-      if ( !geo ) continue;
-      wanted.add(def.id);
-      const look = {...def.look, widthPx: def.look.width * grid};
-      // The meshes are rebuilt only when the shape changes: the path, the width or the layers
-      const key = `${def.source.animId ?? "walls"}:${geo.sig}:${look.widthPx}:${layersKey(look)}`;
-      let e = this.#entries.get(def.id);
-      if ( !e || (e.key !== key) ) {
-        if ( e ) this.#destroy(e);
-        const container = new foundry.canvas.primary.PrimaryCanvasParticleContainer();
-        const parts = wallParts(geo.track, look, grid);
-        for ( const m of partMeshes(parts) ) container.addChild(m);
-        canvas.primary.addChild(container);
-        e = {key, track: geo.track, container, parts, gen: null, genKey: null, budget: 0, offset: {x: 0, y: 0}};
-        this.#entries.set(def.id, e);
-      }
-      e.def = def;
-      e.look = look;
-      setPartLooks(e.parts, look, grid);
-      e.container.elevation = def.elevation;
-      e.container.sortLayer = def.below ? TOKENS_LAYER - 10 : TOKENS_LAYER + 10;
-      const win = this.#safeWindow(e);
-      updateWallParts(e.parts, win, lineTime());
-      this.#syncEmitter(e);
+      if ( this.#syncOne(def, scene, grid, groups) ) wanted.add(def.id);
     }
-    for ( const [id, e] of [...this.#entries] ) {
-      if ( !wanted.has(id) ) {
-        this.#destroy(e);
-        this.#entries.delete(id);
-      }
+    for ( const id of [...this.#entries.keys()] ) {
+      if ( !wanted.has(id) ) this.#drop(id);
     }
     if ( this.#entries.size ) this.#start();
     else this.#stop();
+  }
+
+  static #drop(id) {
+    const e = this.#entries.get(id);
+    if ( !e ) return;
+    this.#destroy(e);
+    this.#entries.delete(id);
+  }
+
+  /** Draw one wall as it is now. Resolves false when it isn't drawn here (hidden, another level, nothing to follow). */
+  static #syncOne(def, scene, grid, groups=null) {
+    if ( def.hidden && !game.user.isGM ) return false;
+    // (Like tokens: on its own level, or one the viewed level can see)
+    if ( !levelSeen([def.level]) ) return false;
+    const geo = trackOf(def, scene, groups);
+    if ( !geo ) return false;
+    const look = {...def.look, widthPx: def.look.width * grid};
+    // The meshes are rebuilt only when the shape changes: the path, the width or the layers
+    const key = `${def.source.animId ?? "walls"}:${geo.sig}:${look.widthPx}:${layersKey(look)}`;
+    let e = this.#entries.get(def.id);
+    if ( !e || (e.key !== key) ) {
+      if ( e ) this.#destroy(e);
+      const container = new foundry.canvas.primary.PrimaryCanvasParticleContainer();
+      const parts = wallParts(geo.track, look, grid);
+      for ( const m of partMeshes(parts) ) container.addChild(m);
+      canvas.primary.addChild(container);
+      e = {key, track: geo.track, container, parts, gen: null, genKey: null, budget: 0, offset: {x: 0, y: 0}};
+      this.#entries.set(def.id, e);
+    }
+    e.def = def;
+    e.look = look;
+    setPartLooks(e.parts, look, grid);
+    e.container.elevation = def.elevation;
+    e.container.sortLayer = def.below ? TOKENS_LAYER - 10 : TOKENS_LAYER + 10;
+    const win = this.#safeWindow(e);
+    updateWallParts(e.parts, win, lineTime());
+    this.#syncEmitter(e);
+    return true;
   }
 
   /** The visible part of a wall right now (also where it is: a wall following a token runs where the token runs). */
@@ -199,14 +206,16 @@ export class EffectWalls {
     const key = def.emitter && (game.settings.get(MODULE_ID, "emitters") !== false)
       ? JSON.stringify([def.emitter, def.look.palette, def.elevation, def.below]) : null;
     if ( key === e.genKey ) return;
-    if ( e.gen ) e.gen.stop({hard: true});
-    e.gen = null;
+    this.#stopEmitter(e);
     e.genKey = key;
     if ( !key ) return;
     const emitter = Library.get("emitters", def.emitter);
     if ( !emitter ) return;
     const source = {kind: "mote", palette: def.look.palette, look: {glow: 0.8, core: 0.8}};
-    const textures = emitterTextures(emitterParticle(emitter, source));
+    // (While a wall is previewed each colour step makes new textures: they are its own, not kept for later)
+    const own = this.#overrides.has(def.id);
+    const textures = emitterTextures(emitterParticle(emitter, source), {cache: !own});
+    e.ownTextures = own ? textures : null;
     const cfg = generatorConfig({...normalizeEmitter(emitter), rate: 0, area: "point"},
       {anchor: null, grid: canvas.dimensions.size, textures, elevation: def.elevation});
     try {
@@ -242,8 +251,15 @@ export class EffectWalls {
     }
   }
 
-  static #destroy(e) {
+  static #stopEmitter(e) {
     e.gen?.stop({hard: true});
+    e.gen = null;
+    for ( const t of e.ownTextures ?? [] ) t.destroy(true);
+    e.ownTextures = null;
+  }
+
+  static #destroy(e) {
+    this.#stopEmitter(e);
     e.container.destroy({children: true});
   }
 
@@ -326,83 +342,86 @@ function wallData(c, def, sig) {
   return {
     c, ...sensesFor(def.blocks),
     // On a scene with levels, only on the effect wall's own level (no levels = every level)
-    ...(def.level ? {levels: [def.level]} : {}),
+    levels: def.level ? [def.level] : [],
     flags: {[MODULE_ID]: {effectWall: {id: def.id, sig, animId: def.source.animId ?? null}}}
   };
 }
 
 export class EffectWallBlocks {
-  static #timer = null;
+  /** Scenes waiting for a growing wall to finish (scene id → timer): it becomes solid then. */
+  static #wakes = new Map();
 
-  /** Scenes being synced, and scenes asked for again meanwhile. */
-  static #busy = new Set();
+  static #job = new SceneJob(scene => EffectWallBlocks.#sync(scene), {delay: 120, label: "effect wall blocking"});
 
-  static #again = new Set();
+  /** Effect walls whose real walls were changed by hand: put right, whatever their signature says. */
+  static #repair = new Set();
 
   /** Keep a scene's real walls in step with its blocking effect walls (any scene, not only the one being viewed). */
   static async sync(scene=canvas.scene) {
     if ( !scene?.walls || !game.users.activeGM?.isSelf ) return;
-    if ( this.#busy.has(scene.id) ) {
-      this.#again.add(scene.id);
-      return;
-    }
-    this.#busy.add(scene.id);
-    try {
-      const api = kaa();
-      const grid = scene.dimensions.size;
-      const hash = game.modules.get(HUB_ID)?.api?.math?.hashId ?? (v => JSON.stringify(v));
-      const existing = scene.walls.filter(w => w.getFlag(MODULE_ID, "effectWall"));
-      const byWall = new Map();
-      for ( const w of existing ) {
-        const id = w.getFlag(MODULE_ID, "effectWall").id;
-        byWall.set(id, [...(byWall.get(id) ?? []), w]);
-      }
-      const remove = [];
-      const create = [];
-      for ( const def of sceneWalls(scene) ) {
-        const mine = byWall.get(def.id) ?? [];
-        byWall.delete(def.id);
-        // (An effect on walls blocks what its walls block: nothing to add)
-        const want = api && (def.source.kind === "path") && (def.blocks !== "none") && !def.hidden && standsComplete(def, elapsedOf(def));
-        const geo = want ? trackOf(def, scene) : null;
-        if ( !geo ) {
-          remove.push(...mine.map(w => w.id));
-          continue;
-        }
-        const segs = wallSegments(geo.track, grid * 0.06);
-        const sig = hash([segs, def.blocks, def.source.animId, def.level]);
-        // Unchanged (and none deleted by hand): leave them be
-        if ( (mine.length === segs.length) && mine.every(w => w.getFlag(MODULE_ID, "effectWall").sig === sig) ) continue;
-        remove.push(...mine.map(w => w.id));
-        create.push(...segs.map(c => wallData(c, def, sig)));
-      }
-      // Walls of effect walls that no longer exist
-      for ( const list of byWall.values() ) remove.push(...list.map(w => w.id));
-      if ( remove.length ) await scene.deleteEmbeddedDocuments("Wall", remove, {[NO_HISTORY]: true});
-      if ( create.length ) await scene.createEmbeddedDocuments("Wall", create, {[NO_HISTORY]: true});
-    } catch(err) {
-      console.error(`${MODULE_ID} | effect wall blocking`, err);
-    } finally {
-      this.#busy.delete(scene.id);
-    }
-    if ( this.#again.delete(scene.id) ) await this.sync(scene);
+    return this.#job.now(scene);
   }
 
-  /** Growing walls become solid when they finish (on any scene): check now and then. */
-  static start() {
-    if ( this.#timer ) return;
-    this.#timer = setInterval(() => {
-      if ( !game.ready || !game.users.activeGM?.isSelf ) return;
-      for ( const scene of game.scenes ) {
-        const pending = sceneWalls(scene).some(w => (w.blocks !== "none") && !w.hidden && (w.reveal.mode === "grow")
-          && (w.reveal.then === "stay") && (elapsedOf(w) < w.reveal.duration + 2));
-        if ( pending ) this.sync(scene);
-      }
-    }, 1000);
+  /** Soon (changes come in bursts). */
+  static schedule(scene) {
+    if ( !scene?.walls || !game.users.activeGM?.isSelf ) return;
+    this.#job.schedule(scene);
   }
 
+  /** A real wall of an effect wall was changed or deleted by someone (not by this module): put it right. */
+  static repair(wall) {
+    const id = wall.getFlag?.(MODULE_ID, "effectWall")?.id;
+    if ( !id || !wall.parent ) return;
+    this.#repair.add(id);
+    this.schedule(wall.parent);
+  }
+
+  static async #sync(scene) {
+    const api = kaa();
+    const grid = scene.dimensions.size;
+    const hash = game.modules.get(HUB_ID)?.api?.math?.hashId ?? (v => JSON.stringify(v));
+    const have = wallsBy(scene, "effectWall", f => f.id);
+    const groups = wallGroups(scene);
+    const want = new Map();
+    let soonest = Infinity;
+    for ( const def of sceneWalls(scene) ) {
+      const mine = have.get(def.id) ?? [];
+      const repair = this.#repair.delete(def.id);
+      // A wall still growing becomes solid when it has grown: come back then
+      if ( (def.blocks !== "none") && !def.hidden && (def.reveal.mode === "grow") && (def.reveal.then === "stay") ) {
+        const left = def.reveal.duration - elapsedOf(def);
+        if ( left > 0 ) soonest = Math.min(soonest, left);
+      }
+      // (An effect on walls blocks what its walls block: nothing to add)
+      const wanted = api && (def.source.kind === "path") && (def.blocks !== "none") && !def.hidden && standsComplete(def, elapsedOf(def));
+      const geo = wanted ? trackOf(def, scene, groups) : null;
+      if ( !geo ) continue;
+      const segs = wallSegments(geo.track, grid * 0.06);
+      const sig = hash([segs, def.blocks, def.source.animId, def.level]);
+      // Unchanged (and none deleted by hand): leave them be
+      if ( !repair && (mine.length === segs.length) && mine.every(w => w.getFlag(MODULE_ID, "effectWall").sig === sig) ) {
+        want.set(def.id, KEEP);
+        continue;
+      }
+      want.set(def.id, segs.map(c => wallData(c, def, sig)));
+    }
+    await applyWalls(scene, have, want);
+    this.#wake(scene, soonest);
+  }
+
+  static #wake(scene, seconds) {
+    clearTimeout(this.#wakes.get(scene.id));
+    this.#wakes.delete(scene.id);
+    if ( !Number.isFinite(seconds) ) return;
+    this.#wakes.set(scene.id, setTimeout(() => {
+      this.#wakes.delete(scene.id);
+      this.schedule(scene);
+    }, (seconds * 1000) + 250));
+  }
+
+  /** Forget the timers (nothing waits for a wall to finish growing). */
   static stop() {
-    clearInterval(this.#timer);
-    this.#timer = null;
+    for ( const t of this.#wakes.values() ) clearTimeout(t);
+    this.#wakes.clear();
   }
 }

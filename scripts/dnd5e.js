@@ -4,6 +4,7 @@
 
 import {MODULE_ID} from "./const.js";
 import {Library} from "./library.js";
+import {effectNeedsTargets} from "./caster.js";
 
 export const SETTING_CAST_ON_USE = "castOnUse";
 
@@ -59,6 +60,9 @@ export async function onUseActivity(activity, _config, results) {
     const t = [...game.user.targets][0] ?? caster?.object;
     if ( t ) point = t.center ?? null;
   }
+  // (An effect that flies at targets, used with none targeted: nothing to fly at, and nothing to warn about either:
+  // the item was used, not the effect)
+  if ( !point && !game.user.targets?.size && effectNeedsTargets(effect) ) return;
   await api().cast(effect, {caster, ...(point ? {point} : {})});
 }
 

@@ -29,7 +29,9 @@ export function normalizeEffect(e={}) {
     trail: idOrNull(e.trail),
     impact: idOrNull(e.impact),
     casterAura: idOrNull(e.casterAura),
-    lifetime: e.lifetime in LIFETIMES ? e.lifetime : "animation",
+    // (Until its animation ends: with no animation, it stays)
+    lifetime: (e.lifetime in LIFETIMES) && ((e.lifetime !== "animation") || idOrNull(e.animation)) ? e.lifetime
+      : (idOrNull(e.animation) ? "animation" : "forever"),
     owners: e.owners in EFFECT_OWNERS ? e.owners : "caster",
     seconds: clamp(num(e.seconds, 10), 1, 3600)
   };

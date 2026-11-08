@@ -128,7 +128,6 @@ export function normalizeWallPreset(p={}) {
 }
 
 /** Where an effect wall is drawn: on Foundry walls (the walls carry it), or along an animator path. */
-export const SOURCES = {walls: "On walls", path: "Along an animation path"};
 
 /** A wall on a scene. */
 export function normalizeWall(w={}) {

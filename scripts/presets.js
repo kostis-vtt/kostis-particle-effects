@@ -5,6 +5,9 @@ import {KINDS} from "./shader.js";
 import {normalizeOutline} from "./outline.js";
 import {normalizeCollision} from "./collision.js";
 
+/** The light animations a particle's light can have. */
+export const LIGHT_ANIMATIONS = ["none", "pulse", "torch", "flame", "wave", "fog", "energy"];
+
 export const CATEGORIES = {
   orbs: {label: "Orbs", icon: "fa-solid fa-circle"},
   sparks: {label: "Sparks & motes", icon: "fa-solid fa-star"},
@@ -111,7 +114,7 @@ export function normalizePreset(p={}) {
       light: {
         radius: clamp(num(light.radius, td.light), 0, 60),
         intensity: clamp(num(light.intensity, 0.5), 0, 1),
-        animation: ["none", "pulse", "torch", "flame", "wave", "fog", "energy"].includes(light.animation) ? light.animation : "pulse"
+        animation: LIGHT_ANIMATIONS.includes(light.animation) ? light.animation : "pulse"
       }
     },
     res: [128, 256, 512].includes(p.res) ? p.res : (["rune", "vortex", "aura", "bubble"].includes(kind) ? 512 : (["spark", "mote"].includes(kind) ? 128 : 256))

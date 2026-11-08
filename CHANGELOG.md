@@ -19,8 +19,11 @@ The module got its own repository at version 1.3.0; the entries before it are su
 - Collision: draw lines on a particle that nothing passes through (only the parts you draw: the front of a shield, an
   arch over a doorway), in the manager's and the studio's Collision tab or right on the map with the new Collision
   tool. Each line stops movement, sight and light, or both; start from a ring round its body or its outline and cut
-  away the rest. The active GM keeps real walls along them as the particle moves, turns and grows. Sight and light are
-  stopped like terrain walls: you see into a ring, and the particle's own light gets out, but not through it.
+  away the rest. The active GM keeps real walls along them as the particle moves, turns and grows (and while an
+  animator path plays it), moving the same walls rather than making new ones. A ring stops sight and light like
+  terrain walls: you see into it, and the particle's own light gets out, but not through it; an open line blocks them
+  outright. A hidden particle stops nothing. A player's particle has at most 4 lines of 32 points (and a share of 256
+  walls on a scene).
 - Every map tool works with the mouse alone and explains itself: a guide at the bottom of the screen lists what each
   click, drag and right-click does, with buttons for everything (Finish, Close, Cancel, Centre, Choose…) and the
   snap switch; hovering a tool in the controls shows the same. Walls can be drawn point by point (no Ctrl-chaining).
@@ -35,6 +38,21 @@ The module got its own repository at version 1.3.0; the entries before it are su
 - dnd5e: using an item plays its effect (from its owner's token at the targets, or on the area it placed); each item
   chooses its effect in its sheet, by default the one with its name. A world setting turns it off.
 - The manager's list has a box on each row to pick several with the mouse alone.
+- Cast with the mouse alone: right-click tokens to target them, and *Pick the caster* in the guide to choose the token
+  it comes from. Players who may cast can use the Place tool too.
+- The tools use the studio's unsaved edits as they are at that moment, until the window is closed.
+- Dropping a particle follows the snap switch, like the Place tool. Snapping and wall-style drops only use walls on the
+  level being viewed.
+- The studio's Test plays a burst on your screen only. Players don't see the wall styles tab (walls are the GM's).
+- Faster: particles ask Foundry less when it checks what can be seen; High quality never makes textures bigger than
+  2048 px, and looks nobody sees aren't redrawn; previewing a wall effect only redraws that wall (and no longer leaks
+  memory); shapes are worked out once; the windows don't redraw for other players' targeting or moves, and never while
+  you type in them; growing walls become solid without checking every second.
+- Effects that last until their animation ends are removed even if the GM reloaded mid-cast; an effect without an
+  animation stays until removed. With two GMs, only one shared particle actor is made.
+- Hex grids: particles, their walls and their casts line up with Foundry's tokens.
+- dnd5e: using an item whose effect flies at targets, with none targeted, plays nothing (no warning).
+- An effect on walls whose walls were all deleted is no longer listed (it is forgotten after a reload).
 - The manager's editor has tabs for each part of a particle: Look, Shape (a bigger drawing area, the centre), Collision,
   Seen (drawing order, opacity, who sees it), Control (who moves and changes it, its side), Token, Auras & emitters,
   Motion, Lifetime. The studio's particle editor has the same parts.

@@ -11,7 +11,7 @@ import {normalizePreset} from "./presets.js";
 import {ParticleTokens} from "./tokens.js";
 import {bake} from "./textures.js";
 import {PLACE, remember, restore, snapshot} from "./undo.js";
-import {selectedTokens} from "./selection.js";
+import {particleAt, selectedTokens} from "./selection.js";
 import {centreUpdate, frameOf, pivotUpdate, toLocal, toWorld} from "./shape-frame.js";
 import {drawSnapMark, snapOption, snapPoint} from "./snap.js";
 import {setSmooth} from "./outline.js";
@@ -182,13 +182,6 @@ export class MoldTool {
   }
 
   /** The topmost particle under a point that you may change (the smallest, when they overlap). */
-  static #particleAt(p) {
-    const hits = (canvas.tokens?.placeables ?? []).filter(t => t.visible && !t.isPreview && t.document.getFlag(MODULE_ID, FLAG_PARTICLE)
-      && t.document.isOwner && t.bounds?.contains(p.x, p.y));
-    hits.sort((a, b) => (a.w * a.h) - (b.w * b.h));
-    return hits[0] ?? null;
-  }
-
   /* -------------------------------------------- */
   /*  Drawing the points                          */
   /* -------------------------------------------- */
@@ -301,7 +294,7 @@ export class MoldTool {
     const doc = this.target;
     // Clicks on the particle being shaped are for its points (a double-click acts on them)
     if ( doc && this.#hit(doc, p) ) return;
-    const t = this.#particleAt(p);
+    const t = particleAt(p);
     this.select(t ? t.document : null);
   }
 
@@ -324,7 +317,7 @@ export class MoldTool {
     let hit = doc ? this.#hit(doc, p) : null;
     // A drag on another particle picks it and moves its outline
     if ( !hit ) {
-      const t = this.#particleAt(p);
+      const t = particleAt(p);
       if ( !t ) return;
       this.select(t.document);
       doc = t.document;

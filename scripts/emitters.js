@@ -1,14 +1,13 @@
 // Emitters: streams of particles from a token or a fixed point, run by Foundry's ParticleGenerator. Visual only and
 // local to each client; the flags that describe them are shared, so everyone sees the same thing.
 
-import {FLAG_EMITTERS, FLAG_PARTICLE, MODULE_ID, SOCKET} from "./const.js";
+import {FLAG_EMITTERS, FLAG_PARTICLE, MODULE_ID, SOCKET, TOKENS_LAYER} from "./const.js";
 import {normalizeEmitter} from "./emitter-presets.js";
-import {normalizePreset} from "./presets.js";
+import {normalizePreset, visualKey} from "./presets.js";
 import {emitterTextures} from "./textures.js";
 import {Library} from "./library.js";
 
 const BLEND = () => ({add: PIXI.BLEND_MODES.ADD, screen: PIXI.BLEND_MODES.SCREEN, normal: PIXI.BLEND_MODES.NORMAL});
-const TOKENS_LAYER = 700;
 
 /**
  * Start a generator and lift its particles above tokens: Foundry leaves a generator's container on sort layer 0, under
@@ -139,9 +138,13 @@ export class Emitters {
     for ( const [id, raw] of Object.entries(canvas.scene.getFlag(MODULE_ID, FLAG_EMITTERS) ?? {}) ) {
       if ( raw?.emitter ) wanted.set(`scene:${id}`, {raw, point: {x: raw.x, y: raw.y}, elevation: raw.elevation ?? 0});
     }
+    // What a running emitter depends on: its settings, the look it takes its colours from, the token's size
+    const sigOf = w => JSON.stringify([w.raw, w.source ? visualKey(normalizePreset(w.source)) : null,
+      w.token ? Math.round(Math.max(w.token.w, w.token.h)) : null]);
+    for ( const w of wanted.values() ) w.sig = sigOf(w);
     for ( const [key, run] of [...this.#running.entries()] ) {
       const w = wanted.get(key);
-      if ( !w || (JSON.stringify(w.raw) !== run.sig) ) {
+      if ( !w || (w.sig !== run.sig) ) {
         // Let the last particles fade, then free everything
         run.gen.stop({hard: false});
         setTimeout(() => run.gen.stop({hard: true}), 4000);
@@ -170,7 +173,7 @@ export class Emitters {
       });
       try {
         const gen = startGenerator(new foundry.canvas.animation.ParticleGenerator(cfg));
-        this.#running.set(key, {gen, sig: JSON.stringify(w.raw)});
+        this.#running.set(key, {gen, sig: w.sig});
       } catch(err) {
         console.error(`${MODULE_ID} | emitter "${emitter.name}"`, err);
       }
@@ -201,7 +204,8 @@ export class Emitters {
   static burst(emitterRef, point, {source=null, elevation=0, sceneId}={}) {
     const emitter = Library.get("emitters", emitterRef);
     if ( !emitter ) return;
-    const msg = {type: "burst", emitter, point: {x: point.x, y: point.y}, source, elevation, sceneId: sceneId ?? canvas.scene?.id};
+    const msg = {type: "burst", emitter, point: {x: point.x, y: point.y}, source, elevation, sceneId: sceneId ?? canvas.scene?.id,
+      by: game.user.id};
     game.socket?.emit(SOCKET, msg);
     this.playBurst(msg);
   }
@@ -226,10 +230,15 @@ export class Emitters {
     }
   }
 
-  /** Socket messages from other clients. */
+  /**
+   * Socket messages from other clients: bursts from the GM, or from players while players may cast. (Bursts are only
+   * drawn, on screens viewing that scene; nothing is saved.)
+   */
   static onSocket(msg) {
-    if ( msg?.type === "burst" ) this.playBurst(msg);
+    if ( (msg?.type !== "burst") || !msg.emitter || !Number.isFinite(msg.point?.x) || !Number.isFinite(msg.point?.y) ) return;
+    const from = game.users.get(msg.by);
+    if ( !from || (!from.isGM && !game.settings.get(MODULE_ID, "playersCanCast")) ) return;
+    this.playBurst(msg);
   }
 }
 
-export {TOKENS_LAYER};

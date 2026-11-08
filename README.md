@@ -30,8 +30,9 @@ Orbs, sparks, motes, flames and wisps, crystals, rune circles, portals, shields 
 - **Collision**: draw lines on a particle that nothing passes through, only where you want them: the front of a
   shield, an arch across a doorway, a ring all round. Each line stops movement, sight and light, or both, and becomes
   real Foundry walls that move, turn and grow with the particle and go when it goes (the GM's client keeps them in
-  step; the particle itself moves through them). Sight and light are stopped like terrain walls: players see into a
-  ring, and the particle's own light gets out, but nobody sees through it. See *Collision* below.
+  step; the particle itself moves through them). A ring stops sight and light like terrain walls: players see into
+  it, and the particle's own light gets out, but nobody sees through it. An open line blocks them outright. A hidden
+  particle stops nothing. See *Collision* below.
 - Particles never take up space: creatures move into and through them freely (in dnd5e too, whose rules would
   otherwise treat them as creatures in the way).
 
@@ -82,7 +83,7 @@ Streams of tiny particles: spark trails, rising embers, magic dust, fireflies, f
 
 One-click casts that spawn particles, fly them with an animator template, trail sparks behind them, burst on impact and clean up after themselves: magic missile, fireball, meteor, orbiting orbs, wisp guard, blade storm, orb strike, spirit hammer, chain lightning, ice volley, radiant nova, open a portal, summoning circle.
 
-Select the caster, target (T) who it hits, then press **Cast**. An effect can last until its animation ends, for a number of seconds, or until removed. Orbit effects circle the caster.
+Select the caster, target who it hits (with the Cast tool: right-click tokens to target them; or T over them), then press **Cast**. An effect can last until its animation ends, for a number of seconds, or until removed. Orbit effects circle the caster.
 
 ## Effect walls
 
@@ -193,11 +194,11 @@ Everything this module does can be undone with **Ctrl+Z** (or the Undo buttons i
 |---|---|
 | Particle Effects | Opens the window (the view last used). |
 | Draw walls with an effect | Pick an effect and a shape, then click point by point, or drag a rectangle, a circle or freehand: real walls with the effect (GM). |
-| Place particles | Click to place the selected particle as a token (Shift snaps to the grid). |
+| Place particles | Click to place the selected particle as a token (the guide's switch snaps it to the middle of a square; Shift does the opposite). Players who may cast can place too. |
 | Mold | Click a particle, then drag its outline's points or its centre (see *Molding*). |
 | Collision | Click a particle, then draw its collision lines right where it stands (see *Collision*). |
 | Place emitters | Click to place the selected emitter; right-click one to remove it. |
-| Cast | Click to cast the selected effect (point effects appear where you click). The caster is the token you selected before switching to these controls. |
+| Cast | Click to cast the selected effect (point effects appear where you click). Right-click tokens to target them; *Pick the caster* in the guide, then click the token it comes from (or select it before switching to these controls). |
 | Clear | Removes every particle, aura and emitter from the scene. |
 
 In Foundry's **Walls** controls (GM): *Paint an effect on the walls you draw* (a toggle), *Give the selected walls an

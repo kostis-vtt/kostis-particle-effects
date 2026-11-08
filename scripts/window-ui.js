@@ -4,6 +4,7 @@
 // their size and place, never redraw under an open dropdown, and have a Help panel and the History button.
 
 import {HUB_ID} from "./const.js";
+import {selectedTokens} from "./selection.js";
 
 /* -------------------------------------------- */
 /*  Out of the way while you work on the map    */
@@ -87,6 +88,40 @@ export function discardOtherViews(app) {
   }
 }
 
+/** Fields where something is typed or dragged (a redraw would throw it away). */
+const NOT_TYPED = new Set(["checkbox", "radio", "button", "submit", "reset", "color", "file", "image"]);
+
+const waiting = new WeakSet();
+
+/**
+ * Redraw a window for a change made elsewhere (another user, the map), without throwing away what is being typed or
+ * dragged in it: while one of its fields is in use, the redraw waits until that field is left.
+ */
+export function refreshSoon(app) {
+  if ( !app?.rendered ) return;
+  const el = app.element;
+  const active = globalThis.document?.activeElement;
+  const editing = !!active && !!el?.contains?.(active) && ((active.tagName === "TEXTAREA") || (active.tagName === "SELECT")
+    || ((active.tagName === "INPUT") && !NOT_TYPED.has(active.type)));
+  if ( !editing ) return app.render();
+  if ( waiting.has(app) ) return;
+  waiting.add(app);
+  active.addEventListener("blur", () => {
+    waiting.delete(app);
+    if ( app.rendered ) app.render();
+  }, {once: true});
+}
+
+/** How many tokens are selected and targeted, shown in place (elements marked data-count="selected" or "targets"). */
+export function showCounts(app) {
+  const el = app?.rendered ? app.element : null;
+  if ( !el?.querySelectorAll ) return;
+  const n = {selected: selectedTokens().length, targets: game.user.targets?.size ?? 0};
+  for ( const s of el.querySelectorAll("[data-count]") ) {
+    if ( s.dataset.count in n ) s.textContent = String(n[s.dataset.count]);
+  }
+}
+
 /** The view buttons at the top of each view. */
 export function viewsContext(current) {
   return Object.entries(VIEWS).filter(([, v]) => !v.gm || game.user.isGM)
@@ -107,6 +142,10 @@ export const VIEW_ACTIONS = {
   },
   openHistory() {
     game.modules.get(HUB_ID)?.api?.openHistory?.();
+  },
+  async undo() {
+    await game.modules.get(HUB_ID)?.api?.history?.undo();
+    this.render();
   }
 };
 
@@ -195,3 +234,111 @@ export class ChoiceGuard {
     return true;
   }
 }
+
+/* -------------------------------------------- */
+/*  What every view shares                      */
+/* -------------------------------------------- */
+
+/**
+ * What every view of the Particle Effects window shares: one place and size for all of them, redraws held while a
+ * dropdown is open, and how it closes. Closed for map work it is kept as it is (opened again just as it was); closed
+ * for good it is let go, with the views kept behind it. A view adds its own clean-up in `_tearDown` (every close) and
+ * `discard` (closed for good).
+ */
+export const WindowView = Base => class extends Base {
+  /** This view's window, open or kept (each view class has its own). */
+  static _view = null;
+
+  static get instance() {
+    return Object.hasOwn(this, "_view") ? this._view : null;
+  }
+
+  /**
+   * Show this view: the window kept from before, or a new one where the window was last.
+   * @param {object|null} [position]   Where it goes (in the place of the view it replaces)
+   * @param {(app) => void} [prepare]  Set it up before it is drawn
+   */
+  static show(position, prepare) {
+    // (Being closed for good this moment: a new window, not the one going away)
+    if ( this.instance?.closingForGood ) this._view = null;
+    if ( !this.instance ) this._view = new this({position: position ?? savedPosition(WINDOW_KEY)});
+    const app = this._view;
+    prepare?.(app);
+    // (A view kept while another was shown is closed: it takes its place as it is drawn)
+    app.render({force: true, ...(position ? {position} : {})});
+    return app;
+  }
+
+  #choices = new ChoiceGuard(() => this.render());
+
+  #forGood = false;
+
+  /** It is closing for good right now (its close is still under way). */
+  get closingForGood() {
+    const closing = this.constructor.RENDER_STATES?.CLOSING;
+    return this.#forGood && (closing !== undefined) && (this.state === closing);
+  }
+
+  /** @override */
+  async _onFirstRender(context, options) {
+    await super._onFirstRender(context, options);
+    this.#choices.watch(this.element);
+  }
+
+  /** @override */
+  render(options, _options) {
+    // Never under an open dropdown (it would snap shut): the redraw follows once a choice is made
+    const force = (options === true) || options?.force;
+    if ( this.rendered && !force && this.#choices.hold() ) return Promise.resolve(this);
+    return super.render(options, _options);
+  }
+
+  /** @override */
+  setPosition(position) {
+    const out = super.setPosition(position);
+    rememberPosition(this, WINDOW_KEY);
+    return out;
+  }
+
+  /** @override */
+  async close(options={}) {
+    this.#forGood = !options?.mapWork;
+    return super.close(options);
+  }
+
+  /** @override */
+  _onClose(options) {
+    super._onClose(options);
+    savePosition(this, WINDOW_KEY);
+    this._tearDown(options);
+    if ( options?.mapWork ) return;
+    this.discard();
+    discardOtherViews(this);
+  }
+
+  /** The view's own clean-up when it closes (previews drawn in it). */
+  _tearDown(_options) {}
+
+  /** The window was closed for good: let it go (a view also drops its unsaved edits and their map previews). */
+  discard() {
+    if ( this.constructor._view === this ) this.constructor._view = null;
+  }
+};
+
+/* -------------------------------------------- */
+/*  Editors shared by the views                 */
+/* -------------------------------------------- */
+
+/** The look's settings, in the groups both editors show them in. */
+export const LOOK_GROUPS = [
+  {label: "Body", keys: ["size", "shape"]},
+  {label: "Pattern", keys: ["scale", "detail", "warp", "veins"]},
+  {label: "Motion", keys: ["swirl", "spin", "pulse", "pulseRate"]},
+  {label: "Light", keys: ["glow", "core", "rim", "sparkle", "alpha"]}
+];
+
+/** A record's entries as select options ({key: label} or {key: {label}}). */
+export const selectOptions = (record, value) => Object.entries(record).map(([k, v]) => ({value: k, label: v.label ?? v, selected: k === value}));
+
+/** A slider's value as shown next to it (as many decimals as its step has). */
+export const fmt = (v, step) => (step >= 1 ? String(Math.round(v)) : Number(v).toFixed(step >= 0.1 ? 1 : 2));

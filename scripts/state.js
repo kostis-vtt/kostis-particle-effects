@@ -26,8 +26,21 @@ export const State = {
     refreshGuide();
   },
 
-  /** The item a tool should use for a tab. */
+  /**
+   * The studio's unsaved edits, as they are now, while it holds them (open, or closed for map work): set by the studio.
+   * @type {((tab: string) => object|null)|null}
+   */
+  live: null,
+
+  /** Forget unsaved edits (the window was closed for good). */
+  dropDrafts() {
+    for ( const tab of Object.keys(this.drafts) ) this.drafts[tab] = null;
+    this.live = null;
+    refreshGuide();
+  },
+
+  /** The item a tool should use for a tab: the studio's unsaved edits of it, else the saved item. */
   current(tab) {
-    return this.drafts[tab] ?? Library.get(tab, this.selected[tab]) ?? Library.get(tab, DEFAULTS[tab]);
+    return this.live?.(tab) ?? this.drafts[tab] ?? Library.get(tab, this.selected[tab]) ?? Library.get(tab, DEFAULTS[tab]);
   }
 };

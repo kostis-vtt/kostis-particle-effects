@@ -9,6 +9,20 @@ import {controlData} from "./ownership.js";
 
 const hub = () => game.modules.get(HUB_ID)?.api;
 
+/** How big Foundry draws a token of this many squares on a scene (on hex grids rows and columns overlap). */
+function sizeOn(scene, width, height) {
+  const getSize = foundry.documents?.BaseToken?.prototype?.getSize;
+  if ( getSize && scene?.grid ) {
+    try {
+      return getSize.call({parent: scene, width, height}, {});
+    } catch(err) {
+      // (Worked out below)
+    }
+  }
+  const grid = scene?.dimensions?.size ?? scene?.grid?.size ?? 100;
+  return {width: width * grid, height: height * grid};
+}
+
 export class ParticleTokens {
   /**
    * What each token object shows. Keyed by the object, not the id: while a token is dragged Foundry draws a
@@ -50,7 +64,8 @@ export class ParticleTokens {
     }
     const user = prev?.user ?? this.#userOf(token);
     if ( prev ) LiveTextures.release(prev.key, user);
-    const rt = LiveTextures.acquire(preset, user, {variant, px, key: override ? key : undefined});
+    const rt = LiveTextures.acquire(preset, user, {variant, px, key: override ? key : undefined,
+      visible: () => !token.destroyed && (token.visible !== false)});
     token.mesh.texture = rt;
     token.renderFlags.set({refreshMesh: true});
     this.#applied.set(token, {key, rt, user});
@@ -124,7 +139,6 @@ export class ParticleTokens {
    */
   static tokenData(preset, {scene, center, src, size, elevation=0, disposition, variant=0, spawn, emitters, name, by, control}) {
     preset = normalizePreset(preset);
-    const grid = scene.dimensions?.size ?? scene.grid?.size ?? 100;
     const distance = scene.dimensions?.distance ?? scene.grid?.distance ?? 5;
     const s = size ?? preset.token.size;
     const light = preset.token.light;
@@ -132,10 +146,11 @@ export class ParticleTokens {
     if ( by ) flags[FLAG_PARTICLE].by = by;
     if ( spawn ) flags[FLAG_SPAWN] = spawn;
     if ( emitters ) flags[FLAG_EMITTERS] = emitters;
+    const box = sizeOn(scene, s, s);
     const data = {
       name: name ?? preset.name,
-      x: center.x - ((s * grid) / 2),
-      y: center.y - ((s * grid) / 2),
+      x: center.x - (box.width / 2),
+      y: center.y - (box.height / 2),
       elevation,
       width: s,
       height: s,

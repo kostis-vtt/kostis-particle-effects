@@ -4,7 +4,7 @@
 // as a distance field: each point's depth inside the outline becomes its radius, so the outline is where the circle
 // every look is drawn in used to be, whatever its shape.
 
-import {FIELD_MAX, FIELD_SIZE, encodeField, outlineKey, shapeField} from "./outline.js";
+import {FIELD_MAX, FIELD_SIZE, cachedField, encodeField, outlineKey} from "./outline.js";
 
 export const KINDS = {
   orb: {id: 0, label: "Orb", icon: "fa-solid fa-circle"},
@@ -456,7 +456,8 @@ void main() {
 }`;
 
 /** "#rrggbb" → [r, g, b] in 0..1 */
-function rgb(hex) {
+/** A colour (#rrggbb) as the shaders take it (0..1 each). */
+export function rgb(hex) {
   const s = String(hex ?? "#ffffff").replace(/^#/, "");
   const n = /^[0-9a-f]{6}$/i.test(s) ? parseInt(s, 16) : 0xffffff;
   return new Float32Array([((n >> 16) & 255) / 255, ((n >> 8) & 255) / 255, (n & 255) / 255]);
@@ -514,7 +515,7 @@ function setField(field, outline) {
   const key = outlineKey(outline);
   if ( key === field.key ) return;
   field.key = key;
-  const f = outline ? shapeField(outline) : null;
+  const f = outline ? cachedField(outline) : null;
   // (An outline with no inside to speak of is drawn as the plain circle)
   field.molded = !!f;
   if ( !f ) return;

@@ -23,10 +23,25 @@ function actorType() {
 
 let creating = null;
 
-/** Make the shared actor (GM only), in its own folder. */
+/** A shared actor another GM made (its id may not have reached this client's setting yet). */
+const madeElsewhere = () => game.actors?.find?.(a => a.getFlag?.(MODULE_ID, "particles")) ?? null;
+
+/**
+ * Make the shared actor (GM only), in its own folder. With two GMs connected, the one who isn't the active GM waits a
+ * moment for the active one's actor first, so the world doesn't end up with two.
+ */
 function createParticleActor() {
   creating ??= (async () => {
     try {
+      let other = madeElsewhere();
+      if ( !other && !game.users.activeGM?.isSelf ) {
+        await new Promise(r => setTimeout(r, 1500));
+        other = madeElsewhere();
+      }
+      if ( other ) {
+        if ( game.users.activeGM?.isSelf ) await game.settings.set(MODULE_ID, SETTING_ACTOR, other.id);
+        return other;
+      }
       const type = actorType();
       if ( !type ) return null;
       const folderName = "Kostis's Particle Effects";

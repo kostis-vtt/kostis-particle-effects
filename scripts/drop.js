@@ -6,7 +6,9 @@
 import {MODULE_ID} from "./const.js";
 import {Library} from "./library.js";
 import {Walls} from "./walls-api.js";
-import {selectedTokens} from "./selection.js";
+import {selectedTokens, tokenAt} from "./selection.js";
+import {onThisLevel} from "./levels.js";
+import {pointOf} from "./tools.js";
 
 /** What the studio's cards carry when dragged. */
 export const DRAG_TYPE = "KpeItem";
@@ -19,12 +21,7 @@ export function dragData(tab, id, draft=null) {
 }
 
 /** The topmost visible token at a point (the smallest, when several overlap), not counting `skip`. */
-function tokenAt(p, skip=null) {
-  const hits = (canvas.tokens?.placeables ?? []).filter(t => t.visible && !t.isPreview && (t.document !== skip)
-    && (t.bounds?.contains?.(p.x, p.y) ?? false));
-  hits.sort((a, b) => (a.w * a.h) - (b.w * b.h));
-  return hits[0]?.document ?? null;
-}
+const docAt = (p, skip=null) => tokenAt(p, t => t.document !== skip)?.document ?? null;
 
 const distToWall = (p, c) => {
   const ex = c[2] - c[0];
@@ -39,8 +36,8 @@ export function wallAt(scene, p, reach) {
   let best = null;
   let bestD = reach;
   for ( const w of scene?.walls ?? [] ) {
-    // (Walls that belong to particles and effect-wall paths aren't for decorating)
-    if ( w.getFlag(MODULE_ID, "obstacle") || w.getFlag(MODULE_ID, "effectWall") ) continue;
+    // (Walls that belong to particles and effect-wall paths aren't for decorating; nor walls on other levels)
+    if ( w.getFlag(MODULE_ID, "obstacle") || w.getFlag(MODULE_ID, "effectWall") || !onThisLevel(w) ) continue;
     const d = distToWall(p, w.c);
     if ( d <= bestD ) {
       bestD = d;
@@ -59,7 +56,8 @@ export function wallsForDrop(scene, wall) {
   if ( picked.includes(wall) ) return picked;
   if ( wall.door > 0 ) return [wall];
   const key = (x, y) => `${Math.round(x)},${Math.round(y)}`;
-  const candidates = scene.walls.filter(w => !(w.door > 0) && !w.getFlag(MODULE_ID, "obstacle") && !w.getFlag(MODULE_ID, "effectWall"));
+  const candidates = scene.walls.filter(w => !(w.door > 0) && !w.getFlag(MODULE_ID, "obstacle") && !w.getFlag(MODULE_ID, "effectWall")
+    && onThisLevel(w));
   const byEnd = new Map();
   for ( const w of candidates ) {
     for ( const k of [key(w.c[0], w.c[1]), key(w.c[2], w.c[3])] ) byEnd.set(k, [...(byEnd.get(k) ?? []), w]);
@@ -85,27 +83,25 @@ export async function dropItem(data, p, event) {
   if ( !scene ) return;
   const item = data.data ?? Library.get(data.tab, data.id);
   if ( !item ) return;
-  const shift = !!event?.shiftKey;
+  // (Like the tools: the middle of a square when the snap switch is on, Shift for the opposite)
+  const at = pointOf(event, p);
   switch ( data.tab ) {
-    case "particles": {
-      const at = shift ? canvas.grid.getSnappedPoint(p, {mode: CONST.GRID_SNAPPING_MODES.CENTER}) : p;
-      return api().spawn(item, at);
-    }
+    case "particles": return api().spawn(item, at);
     case "emitters": {
-      const token = tokenAt(p);
+      const token = docAt(p);
       if ( token ) return api().addEmitter([token], item);
       if ( item.oneShot ) return api().burst(item, p);
       if ( !game.user.isGM ) return ui.notifications.warn("KPE.Warn.DropEmitterOnToken", {localize: true});
-      return api().placeEmitter(p, item);
+      return api().placeEmitter(at, item);
     }
     case "effects": {
-      if ( item.spawnAt === "point" ) return api().cast(item, {point: p});
+      if ( item.spawnAt === "point" ) return api().cast(item, {point: at});
       const caster = selectedTokens()[0]?.document ?? null;
-      const target = tokenAt(p, caster);
+      const target = docAt(p, caster);
       return api().cast(item, {caster, ...(target ? {targets: [target]} : {})});
     }
     case "walls": {
-      if ( !game.user.isGM ) return;
+      if ( !game.user.isGM ) return ui.notifications.warn("KPE.Warn.WallsGMOnly", {localize: true});
       const wall = wallAt(scene, p, 24 / (canvas.stage?.scale?.x || 1));
       if ( !wall ) return ui.notifications.warn("KPE.Warn.DropOnWall", {localize: true});
       return Walls.apply(item, wallsForDrop(scene, wall));

@@ -1,8 +1,6 @@
 // Emitter presets: streams of short-lived particles (sparks, embers, dust, mist, fireflies, bursts) rendered by
 // Foundry's ParticleGenerator. Purely visual and client-side; they follow tokens exactly, including animator motion.
 
-import {BUILTIN_PRESETS} from "./presets.js";
-
 export const EMITTER_FIELDS = {
   rate: {label: "Particles per second", min: 0, max: 200, step: 1},
   count: {label: "Most at once", min: 1, max: 600, step: 1},
@@ -116,8 +114,3 @@ export const BUILTIN_EMITTERS = [
     gravity: 3, radius: 0.3, area: "circle", sizeMin: 0.05, sizeMax: 0.09, blend: "normal"
   })
 ];
-
-/** A particle preset by id (built-in only; the library resolves user presets). */
-export function builtinParticle(id) {
-  return BUILTIN_PRESETS.find(p => p.id === id) ?? null;
-}

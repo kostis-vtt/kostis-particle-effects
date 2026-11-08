@@ -3,7 +3,7 @@
 // turns and grows with it, and stops movement, sight and light, or both. The active GM makes real walls along them
 // (obstacles.js). Pure functions: the studio, the manager and the map tool edit collision through these.
 
-import {fieldContours, normalizeOutline, outlinePoints, outlineShape, shapeField} from "./outline.js";
+import {cachedField, fieldContours, normalizeOutline, outlinePoints, outlineShape} from "./outline.js";
 
 /** What a line stops. */
 export const COLLISION_STOPS = {move: "Movement", sight: "Sight and light", all: "Movement, sight and light"};
@@ -37,11 +37,6 @@ export function normalizeCollision(c) {
 /** A short stable text for a collision ("" for none). */
 export function collisionKey(c) {
   return c?.lines ? JSON.stringify(c.lines.map(l => [l.points.map(p => [p.x, p.y]), l.closed, l.stops])) : "";
-}
-
-/** Does a collision stop movement anywhere? */
-export function stopsMovement(c) {
-  return !!c?.lines?.some(l => (l.stops === "move") || (l.stops === "all"));
 }
 
 /** The segments of a line ([a, b] pairs of points), its closing one included. */
@@ -201,7 +196,7 @@ export function edgeLine(preset, {stops="move"}={}) {
   const outline = normalizeOutline(preset.outline);
   let loop;
   if ( outline ) {
-    const field = shapeField(outline);
+    const field = cachedField(outline);
     const loops = field ? fieldContours(field, level) : [];
     loop = loops.sort((a, b) => b.length - a.length)[0];
   }

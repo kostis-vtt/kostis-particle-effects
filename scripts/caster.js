@@ -1,32 +1,29 @@
 // Casting effects (spawn → animate → trail → impact → clean up) and the GM-side janitor that ends them.
 
-import {ANIMATOR_ID, DEL, FLAG_AURAS, FLAG_CASTS, FLAG_PARTICLE, FLAG_SPAWN, HUB_ID, MODULE_ID, NO_HISTORY} from "./const.js";
+import {ANIMATOR_ID, DEL, FLAG_AURAS, FLAG_CASTS, FLAG_PARTICLE, FLAG_SPAWN, HUB_ID, MODULE_ID, NO_HISTORY,
+  animatorApi} from "./const.js";
 import {normalizeEffect} from "./effect-presets.js";
 import {Library} from "./library.js";
 import {ParticleTokens} from "./tokens.js";
 import {Emitters} from "./emitters.js";
-import {selectedTokens} from "./selection.js";
+import {selectedTokens, tokenDocs} from "./selection.js";
 import {ownersOf} from "./ownership.js";
 
 const hub = () => game.modules.get(HUB_ID)?.api;
-const animator = () => {
-  const m = game.modules.get(ANIMATOR_ID);
-  return m?.active ? m.api : null;
-};
+const animator = () => animatorApi();
 const serverNow = () => game.time.serverTime;
+/** Where a token is: Foundry's own centre (on hex grids not simply half its size in). */
 const centerOf = d => {
+  if ( typeof d.getCenterPoint === "function" ) {
+    const c = d.getCenterPoint();
+    return {x: c.x, y: c.y};
+  }
   const grid = d.parent?.dimensions?.size ?? 100;
   return {x: d.x + ((d.width * grid) / 2), y: d.y + ((d.height * grid) / 2)};
 };
 
 /** Resolve token references (ids, tokens, documents) on a scene. */
-function docsOf(list, scene) {
-  return (list ?? []).map(t => {
-    if ( typeof t === "string" ) return scene.tokens.get(t);
-    if ( t?.document ) return t.document;
-    return t;
-  }).filter(d => d && (d.parent === scene));
-}
+const docsOf = (list, scene) => tokenDocs(list ?? [], scene);
 
 /** The animator template an effect flies with, or null. */
 function templateOf(effect) {
@@ -114,6 +111,7 @@ export class Caster {
 
     const spawn = {
       cast: castId,
+      at: serverNow(),
       lifetime: effect.lifetime,
       until: effect.lifetime === "timed" ? serverNow() + (effect.seconds * 1000) : null,
       impact: effect.impact,
@@ -206,6 +204,20 @@ export class Janitor {
       sceneId: doc.parent.id});
   }
 
+  /** How long a cast's particles wait for their animation to start before they count as finished. */
+  static GRACE = 5000;
+
+  /**
+   * The particle's cast is over: its time is up, or (lasting until its animation ends) nothing plays it any more, e.g.
+   * the animation ended while no GM was here to see it.
+   */
+  static #over(doc, spawn, now) {
+    if ( spawn.lifetime === "timed" ) return !!spawn.until && (spawn.until <= now);
+    if ( spawn.lifetime !== "animation" ) return false;
+    if ( doc.getFlag(ANIMATOR_ID, "playback") ) return false;
+    return (now - (spawn.at ?? 0)) > this.GRACE;
+  }
+
   static async #remove(scene, ids) {
     const live = ids.filter(id => scene.tokens.has(id));
     if ( live.length ) await scene.deleteEmbeddedDocuments("Token", live, {[NO_HISTORY]: true, [MODULE_ID]: {despawn: true}});
@@ -236,7 +248,7 @@ export class Janitor {
         const spawn = t.getFlag(MODULE_ID, FLAG_SPAWN);
         if ( !spawn ) continue;
         // Only particle tokens are ever despawned, whatever flags another token may carry
-        if ( (spawn.lifetime === "timed") && spawn.until && (spawn.until <= now) ) {
+        if ( this.#over(t, spawn, now) ) {
           if ( t.getFlag(MODULE_ID, FLAG_PARTICLE) ) expired.push(t.id);
         } else liveCasts.add(spawn.cast);
       }

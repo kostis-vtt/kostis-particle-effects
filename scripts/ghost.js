@@ -15,19 +15,29 @@ export class Ghost {
 
   static #ring = null;
 
+  /** The look last shown, as given and as worked out (the pointer moves many times a second: same look, same work). */
+  static #last = {given: null, size: null, grid: null, quality: null, preset: null, px: 0};
+
   /** Show a particle look at a point, `size` squares across. */
   static show(preset, p, {size}={}) {
     const o = overlay();
     if ( !o || !preset ) return this.hide();
-    preset = normalizePreset(preset);
-    const px = Math.max(8, (size ?? preset.token.size) * (canvas.dimensions?.size ?? 100));
+    const grid = canvas.dimensions?.size ?? 100;
+    const last = this.#last;
+    const quality = LiveTextures.quality;
+    if ( (last.given !== preset) || (last.size !== size) || (last.grid !== grid) || (last.quality !== quality) ) {
+      const n = normalizePreset(preset);
+      this.#last = {given: preset, size, grid, quality, preset: n, px: Math.max(8, (size ?? n.token.size) * grid)};
+    }
+    preset = this.#last.preset;
+    const px = this.#last.px;
     if ( !this.#sprite || this.#sprite.destroyed || (this.#sprite.parent !== o) ) {
       this.#release();
       this.#sprite = o.addChild(new PIXI.Sprite());
       this.#sprite.anchor?.set(0.5, 0.5);
       this.#sprite.eventMode = "none";
     }
-    const key = LiveTextures.keyOf(preset, 0, px);
+    const key = this.#last.key ??= LiveTextures.keyOf(preset, 0, px);
     if ( key !== this.#key ) {
       if ( this.#key ) LiveTextures.release(this.#key, USER);
       this.#sprite.texture = LiveTextures.acquire(preset, USER, {px});

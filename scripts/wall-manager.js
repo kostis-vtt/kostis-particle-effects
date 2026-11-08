@@ -2,10 +2,10 @@
 // as a shape), put on the selected walls or along an animator path, and a full editor (look edited live on the map,
 // how it appears, what it blocks, its particles).
 
-import {ANIMATOR_ID, HUB_ID, MODULE_ID, MODULE_TITLE} from "./const.js";
+import {HUB_ID, MODULE_ID, MODULE_TITLE, animatorApi} from "./const.js";
 import {LINE_STYLES} from "./line-shader.js";
 import {BLOCKS, MAX_LAYERS, REVEAL_MODES, normalizeLayer, normalizeWall} from "./wall-presets.js";
-import {EffectWalls, sceneWalls, wallsOf} from "./effect-walls.js";
+import {EffectWalls, sceneWalls, wallGroups, wallsOf} from "./effect-walls.js";
 import {WALL_SHAPES, WallShapeTool} from "./wall-tools.js";
 import {Walls} from "./walls-api.js";
 import {Library} from "./library.js";
@@ -15,17 +15,15 @@ import {wallThumbnail} from "./wall-render.js";
 import {Preview} from "./preview.js";
 import {selectedTokens} from "./selection.js";
 import {remember} from "./undo.js";
-import {ChoiceGuard, VIEW_ACTIONS, WINDOW_KEY, closeForMapWork, discardOtherViews, help, registerView, rememberPosition, savePosition, savedPosition,
-  viewsContext} from "./window-ui.js";
+import {VIEW_ACTIONS, WindowView, closeForMapWork, help, registerView, viewsContext} from "./window-ui.js";
 
 const {ApplicationV2, HandlebarsApplicationMixin, DialogV2} = foundry.applications.api;
-const kaa = () => (game.modules.get(ANIMATOR_ID)?.active ? game.modules.get(ANIMATOR_ID).api : null);
+const kaa = () => animatorApi();
 const fmt = (v, step) => (step >= 1 ? String(Math.round(v)) : Number(v).toFixed(step >= 0.1 ? 1 : 2));
 
 
-export class WallManager extends HandlebarsApplicationMixin(ApplicationV2) {
+export class WallManager extends WindowView(HandlebarsApplicationMixin(ApplicationV2)) {
 
-  static #instance = null;
 
   static DEFAULT_OPTIONS = {
     id: "kpe-walls",
@@ -40,7 +38,6 @@ export class WallManager extends HandlebarsApplicationMixin(ApplicationV2) {
       attachNew: WallManager.#onAttach,
       selectWalls: WallManager.#onSelectWalls,
       removeWithWalls: WallManager.#onRemoveWithWalls,
-      undo: WallManager.#onUndo,
       openStudio: WallManager.#onStudio,
       editPath: WallManager.#onEditPath,
       restart: WallManager.#onRestart,
@@ -65,14 +62,9 @@ export class WallManager extends HandlebarsApplicationMixin(ApplicationV2) {
   static open({wall, position}={}) {
     // Walls are the GM's (players can't change scene data, and hidden walls are listed here)
     if ( !game.user.isGM ) return null;
-    this.#instance ??= new this({position: position ?? savedPosition(WINDOW_KEY)});
-    if ( wall ) this.#instance.#select(wall);
-    this.#instance.render({force: true, ...(position ? {position} : {})});
-    return this.#instance;
-  }
-
-  static get instance() {
-    return this.#instance;
+    return this.show(position, app => {
+      if ( wall ) app.#select(wall);
+    });
   }
 
   #selected = null;
@@ -95,7 +87,6 @@ export class WallManager extends HandlebarsApplicationMixin(ApplicationV2) {
 
   #preview = new Preview();
 
-  #choices = new ChoiceGuard(() => this.render());
 
   /* -------------------------------------------- */
 
@@ -109,7 +100,10 @@ export class WallManager extends HandlebarsApplicationMixin(ApplicationV2) {
     if ( !scene ) return ctx;
     if ( !this.#preview.app ) this.#preview.mount(document.createElement("div"));
     const renderer = this.#preview.renderer;
-    const walls = sceneWalls(scene);
+    // (An effect on walls that no wall carries any more isn't listed: its walls were deleted, or given another effect.
+    // It is kept until the next reload, so an undo can still bring its walls back)
+    const groups = wallGroups(scene);
+    const walls = sceneWalls(scene).filter(w => (w.source.kind !== "walls") || groups.get(w.id)?.length);
     // The selected wall is gone (removed, undone, another scene): its edits go with it
     if ( !walls.some(w => w.id === this.#selected) ) {
       if ( this.#selected ) EffectWalls.preview(this.#selected, null);
@@ -126,7 +120,7 @@ export class WallManager extends HandlebarsApplicationMixin(ApplicationV2) {
     };
     ctx.rows = walls.map(w => {
       const anim = w.source.kind === "path" ? anims.find(a => a.id === w.source.animId) : null;
-      const count = w.source.kind === "walls" ? wallsOf(w.id, scene).length : 0;
+      const count = w.source.kind === "walls" ? (groups.get(w.id)?.length ?? 0) : 0;
       return {
         id: w.id, name: w.name, thumb: thumb(w.look), path: anim?.name ?? null, missing: !anim,
         onWalls: w.source.kind === "walls", count, one: count === 1,
@@ -180,39 +174,17 @@ export class WallManager extends HandlebarsApplicationMixin(ApplicationV2) {
     await super._onFirstRender(context, options);
     this.element.addEventListener("input", event => this.#onInput(event));
     this.element.addEventListener("change", event => this.#onChange(event));
-    this.#choices.watch(this.element);
   }
 
-  /** @override */
-  render(options, _options) {
-    // Never under an open dropdown (it would snap shut): the redraw follows once a choice is made
-    const force = (options === true) || options?.force;
-    if ( this.rendered && !force && this.#choices.hold() ) return Promise.resolve(this);
-    return super.render(options, _options);
-  }
-
-  /** @override */
-  setPosition(position) {
-    const out = super.setPosition(position);
-    rememberPosition(this, WINDOW_KEY);
-    return out;
-  }
-
-  /** @override */
-  _onClose(options) {
-    super._onClose(options);
-    savePosition(this, WINDOW_KEY);
+  /** @override (closed for map work, the same manager, its unsaved edits still shown on the map, opens again) */
+  _tearDown() {
     this.#preview.destroy();
-    // Closed for map work: the same manager (with its unsaved edits, still shown on the map) opens again
-    if ( options?.mapWork ) return;
-    this.discard();
-    discardOtherViews(this);
   }
 
-  /** The window was closed for good: its unsaved edits leave the map, and the manager is let go. */
+  /** @override (its unsaved edits leave the map) */
   discard() {
     if ( this.#selected ) EffectWalls.preview(this.#selected, null);
-    if ( WallManager.#instance === this ) WallManager.#instance = null;
+    super.discard();
   }
 
   /** The selected wall with unsaved edits. */
@@ -338,11 +310,6 @@ export class WallManager extends HandlebarsApplicationMixin(ApplicationV2) {
     this.render();
   }
 
-  static async #onUndo() {
-    await game.modules.get(HUB_ID)?.api?.history?.undo();
-    this.render();
-  }
-
   static #onStudio() {
     game.modules.get(MODULE_ID).api.openStudio({tab: "walls"});
   }
@@ -365,7 +332,8 @@ export class WallManager extends HandlebarsApplicationMixin(ApplicationV2) {
     const round = target.dataset.smooth === "1";
     await api.setSmooth(anim.id, round ? 1 : 0);
     remember(game.i18n.format(round ? "KPE.Undo.PathCurves" : "KPE.Undo.PathCorners", {name: w.name}),
-      () => api.updateAnimation(before.id, () => before), canvas.scene);
+      // (Undone here: not again on the animator's own Undo)
+      () => api.updateAnimation(before.id, () => before, {undo: false}), canvas.scene);
     this.render();
   }
 
