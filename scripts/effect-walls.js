@@ -1,9 +1,10 @@
-// Effect walls on the map. Every client draws them (from the scene's flags and the animator path they follow);
+// Effect walls on the map. Every client draws them from the scene's flags, along the Foundry walls that carry them
+// (walls that meet end to end make one run; open doors leave a gap) or along an animator path. For effects on paths,
 // the active GM keeps real Foundry walls in step with the ones that block movement or sight, on every scene.
 
-import {ANIMATOR_ID, FLAG_WALLS, HUB_ID, MODULE_ID, NO_HISTORY} from "./const.js";
+import {ANIMATOR_ID, FLAG_WALLS, FLAG_WALL_EFFECT, HUB_ID, MODULE_ID, NO_HISTORY} from "./const.js";
 import {normalizeWall, standsComplete} from "./wall-presets.js";
-import {measureTrack, projectOnTrack, revealWindow, trackPoint, wallSegments} from "./wall-geometry.js";
+import {chainSegments, measureTrack, projectOnTrack, revealWindow, trackPoint, wallSegments} from "./wall-geometry.js";
 import {layersKey, partMeshes, setPartLooks, tickWallParts, updateWallParts, wallParts} from "./wall-render.js";
 import {lineTime} from "./line-shader.js";
 import {normalizeEmitter} from "./emitter-presets.js";
@@ -31,8 +32,32 @@ export function elapsedOf(wall) {
   return start === null ? 1e9 : Math.max(0, (game.time.serverTime - start) / 1000);
 }
 
-/** The measured track a wall follows, or null when its path is missing. */
+/** The Foundry walls that carry an effect wall. */
+export function wallsOf(id, scene=canvas.scene) {
+  return scene?.walls?.filter(w => w.getFlag(MODULE_ID, FLAG_WALL_EFFECT)?.id === id) ?? [];
+}
+
+/** Is a Foundry wall an open door (its effect leaves a gap there)? */
+function isOpenDoor(w) {
+  return (w.door > 0) && (w.ds === (CONST.WALL_DOOR_STATES?.OPEN ?? 1));
+}
+
+/** Is a Foundry wall on the level being viewed (v14 scene levels; a wall with none is on every level)? */
+function wallOnViewedLevel(w, scene) {
+  const levels = w.levels ? [...w.levels] : [];
+  const level = canvas?.level;
+  if ( !levels.length || !level || (scene !== canvas.scene) ) return true;
+  return levels.some(id => (id === level.id) || !!level.visibility?.levels?.has?.(id));
+}
+
+/** The measured track a wall follows, or null when it has no walls or path left. */
 export function trackOf(wall, scene=canvas.scene) {
+  if ( wall.source.kind === "walls" ) {
+    const segs = wallsOf(wall.id, scene).filter(w => !isOpenDoor(w) && wallOnViewedLevel(w, scene))
+      .map(w => ({c: [...w.c], order: Number(w.getFlag(MODULE_ID, FLAG_WALL_EFFECT)?.order) || 0}));
+    const track = measureTrack(chainSegments(segs));
+    return track.length > 0 ? {track, sig: trackSignature(track)} : null;
+  }
   const api = kaa();
   if ( !api || !wall.source.animId ) return null;
   const anim = api.getAnimation(wall.source.animId, scene);
@@ -105,7 +130,7 @@ export class EffectWalls {
       wanted.add(def.id);
       const look = {...def.look, widthPx: def.look.width * grid};
       // The meshes are rebuilt only when the shape changes: the path, the width or the layers
-      const key = `${def.source.animId}:${geo.sig}:${look.widthPx}:${layersKey(look)}`;
+      const key = `${def.source.animId ?? "walls"}:${geo.sig}:${look.widthPx}:${layersKey(look)}`;
       let e = this.#entries.get(def.id);
       if ( !e || (e.key !== key) ) {
         if ( e ) this.#destroy(e);
@@ -279,18 +304,27 @@ export class EffectWalls {
 const SENSE = () => CONST.EDGE_SENSE_TYPES ?? {NONE: 0, NORMAL: 20};
 
 /**
+ * What a wall stops, as its senses: none, move (movement), sight (sight and light) or all. `limited`: sight and light
+ * pass one such wall but not two (you see into a closed ring of them, not through it).
+ */
+export function sensesFor(blocks, {limited=false}={}) {
+  const S = SENSE();
+  const on = S.NORMAL;
+  const see = limited ? (S.LIMITED ?? 10) : on;
+  const off = S.NONE;
+  const move = (blocks === "move") || (blocks === "all");
+  const sight = (blocks === "sight") || (blocks === "all");
+  return {move: move ? (CONST.WALL_MOVEMENT_TYPES?.NORMAL ?? on) : (CONST.WALL_MOVEMENT_TYPES?.NONE ?? off),
+    sight: sight ? see : off, light: sight ? see : off, sound: off};
+}
+
+/**
  * Wall data for a blocking mode. The flag names the effect wall and the animator path it follows (other modules read
  * `animId`: Auto-Patrol lets a patrol walk through walls painted along its own route).
  */
 function wallData(c, def, sig) {
-  const S = SENSE();
-  const on = S.NORMAL;
-  const off = S.NONE;
-  const move = (def.blocks === "move") || (def.blocks === "all");
-  const sight = (def.blocks === "sight") || (def.blocks === "all");
   return {
-    c, move: move ? (CONST.WALL_MOVEMENT_TYPES?.NORMAL ?? on) : (CONST.WALL_MOVEMENT_TYPES?.NONE ?? off),
-    sight: sight ? on : off, light: sight ? on : off, sound: off,
+    c, ...sensesFor(def.blocks),
     // On a scene with levels, only on the effect wall's own level (no levels = every level)
     ...(def.level ? {levels: [def.level]} : {}),
     flags: {[MODULE_ID]: {effectWall: {id: def.id, sig, animId: def.source.animId ?? null}}}
@@ -328,7 +362,8 @@ export class EffectWallBlocks {
       for ( const def of sceneWalls(scene) ) {
         const mine = byWall.get(def.id) ?? [];
         byWall.delete(def.id);
-        const want = api && (def.blocks !== "none") && !def.hidden && standsComplete(def, elapsedOf(def));
+        // (An effect on walls blocks what its walls block: nothing to add)
+        const want = api && (def.source.kind === "path") && (def.blocks !== "none") && !def.hidden && standsComplete(def, elapsedOf(def));
         const geo = want ? trackOf(def, scene) : null;
         if ( !geo ) {
           remove.push(...mine.map(w => w.id));

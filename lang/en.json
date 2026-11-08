@@ -3,12 +3,17 @@
     "Tools": {
       "Studio": "Particle studio",
       "Place": "Place particles (click; Shift snaps to the grid)",
-      "Mold": "Mold particles: drag a particle's outline by hand (click one to pick it)",
+      "Mold": "Mold particles: drag a particle's outline by hand, or its centre (the cross); click one to pick it",
       "Emitter": "Place emitters (click; right-click one to remove it)",
       "Cast": "Cast the current effect (click; uses the selected token and your targets)",
       "Clear": "Remove all particles, auras and emitters from this scene",
       "Manager": "Scene particles: manage every particle on this scene",
-      "Walls": "Effect walls: walls of fire, chains, ice… along any path"
+      "Walls": "Effect walls: walls of fire, chains, ice… on Foundry's walls",
+      "WallShape": "Draw walls with an effect (drag a rectangle, a circle or freehand; right-click to choose another effect or shape)",
+      "WallPaint": "Paint an effect on the walls you draw",
+      "WallApply": "Give the selected walls an effect",
+      "WallApplyCount": "An effect for {count} wall(s)",
+      "WallUnapply": "Take the effect off the selected walls"
     },
     "Settings": {
       "PlayersCanCast": {
@@ -41,14 +46,19 @@
     "Info": {
       "Saved": "Saved \"{name}\".",
       "Baked": "Image saved: {path}",
-      "ClickToPlace": "Click on the map to place it, as many times as you like. When you're done, press Escape or pick another tool: the window comes back.",
-      "ClickToCast": "Click on the map where it should appear. Press Escape or pick another tool when you're done.",
+      "ClickToPlace": "Click on the map to place it, as many times as you like. Pick another tool when you're done.",
+      "ClickToCast": "Click on the map where it should appear. Pick another tool when you're done.",
       "LookApplied": "New look applied to {count} particle(s).",
       "DrawWall": "Draw the wall's path on the map. Finish a pen path with Enter or a double-click; the effect appears as you draw.",
-      "Mold": "Click a particle to shape it. Drag its points, pull an edge to make a new corner, or drag inside to move the outline. Double-click a point to make it sharp or round, double-click an edge to add a point, right-click a point to remove it.",
-      "Sealed": "The seal follows a path: drag its points with the animator's edit tool (double-click the path to add a point, a point to make it a corner). Its look, and whether it blocks movement, are in Effect walls.",
+      "Mold": "Click a particle to shape it. Drag its points, pull an edge to make a new corner, or drag inside to move the outline. Double-click a point to make it sharp or round, double-click an edge to add a point, right-click a point to remove it. The cross is its centre: drag it anywhere (the shape stays put), double-click it to centre the particle on its shape.",
+      "Sealed": "The seal is on Foundry walls (selected now): drag their ends on the Walls layer to stretch it over a room, or change their kind to make it stop movement or sight. Its look is in Effect walls.",
       "ShapeMotion": "Shape the path on the map with the animator's tools, then keep it with “Save as template” (or “Update template” for your own) in the animator panel: the effect will use it.",
-      "MotionLinked": "The effect now moves along “{name}”. Save the effect to keep it."
+      "MotionLinked": "The effect now moves along “{name}”. Save the effect to keep it.",
+      "Centred": "Already centred on its shape.",
+      "WallPaint": "Draw walls with Foundry's wall tool (any kind: walls, doors, windows…): they get the effect. Walls drawn end to end share one. Turn the paint toggle off when you're done.",
+      "WallPaintHint": "Walls you draw while this is on get the effect; walls drawn end to end (Ctrl to chain) make one run of it.",
+      "WallShape": "Drag on the map to draw walls with “{name}” (corners snap to the grid; Shift to draw freely). Right-click to choose another effect or shape; pick another tool when you're done.",
+      "WallShapeHint": "Drag on the map; the new walls stop what the effect stops (change them on the Walls layer)."
     },
     "Warn": {
       "SelectTokens": "Select one or more tokens first.",
@@ -58,8 +68,10 @@
       "NeedsAnimator": "This effect moves along an animator template: enable Kostis's Actual Animator.",
       "CannotModify": "Some tokens were skipped because you can't change them.",
       "WallsNeedAnimator": "Effect walls are drawn with Kostis's Actual Animator: enable it first.",
-      "PickPath": "Pick a path first (draw one with the animator, or use Draw).",
-      "NoParticleActor": "Couldn't set up the shared \"Particles\" actor that lets particles have owners (check the console)."
+      "PickPath": "Pick an animator path first.",
+      "NoParticleActor": "Couldn't set up the shared \"Particles\" actor that lets particles have owners (check the console).",
+      "SelectWalls": "Select one or more walls on the Walls layer first.",
+      "ShapeTooSmall": "That shape is too small for walls."
     },
     "Error": {
       "NoHub": "Kostis's Particle Effects needs the Kostis's Flying Paths module. Enable it in Manage Modules.",
@@ -87,7 +99,7 @@
       "CreateWall": "Create wall “{name}”",
       "ChangeWall": "Change wall “{name}”",
       "RestartWall": "Restart a wall",
-      "RemoveWall": "Remove wall “{name}”",
+      "RemoveWall": "Remove effect “{name}”",
       "Control": "Change who controls {count} particle(s)",
       "Mold": "Reshape {name}",
       "MoldMove": "Move the outline of {name}",
@@ -96,7 +108,12 @@
       "MoldRemove": "Remove a point of {name}",
       "Seal": "Turn {name} into a seal",
       "PathCorners": "Make the corners of {name} sharp",
-      "PathCurves": "Round the path of {name}"
+      "PathCurves": "Round the path of {name}",
+      "MoldCentre": "Move the centre of {name}",
+      "Centre": "Centre {count} particle(s) on their shapes",
+      "ApplyWall": "Put “{name}” on {count} wall(s)",
+      "UnapplyWall": "Take the effect off {count} wall(s)",
+      "BuildWall": "Draw walls with “{name}”"
     },
     "Manager": {
       "Field": {
@@ -111,8 +128,19 @@
         "lightRadius": "light radius",
         "lightAlpha": "light strength",
         "lightColor": "light colour",
-        "lightAnimation": "light animation"
+        "lightAnimation": "light animation",
+        "layer": "drawing order",
+        "seen": "who sees it",
+        "obstacle": "obstacle"
       }
+    },
+    "WallConfig": {
+      "Legend": "Effect",
+      "Effect": "Effect",
+      "None": "None",
+      "OnScene": "Join an effect on this scene",
+      "New": "A new effect",
+      "Hint": "An animated effect drawn along this wall (Kostis's Particle Effects). Walls that meet end to end share one; an open door leaves a gap."
     }
   }
 }

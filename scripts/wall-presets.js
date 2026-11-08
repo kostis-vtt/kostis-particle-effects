@@ -31,7 +31,9 @@ export const LOOK_LIMITS = {
   speed: {label: "Motion speed", min: -6, max: 6, step: 0.05},
   intensity: {label: "Intensity", min: 0, max: 2, step: 0.05},
   glow: {label: "Glow", min: 0, max: 1.5, step: 0.05},
-  alpha: {label: "Opacity", min: 0.05, max: 1, step: 0.05}
+  alpha: {label: "Opacity", min: 0.05, max: 1, step: 0.05},
+  pulse: {label: "Pulse", min: 0, max: 1, step: 0.05},
+  pulseRate: {label: "Pulse rate (Hz)", min: 0.05, max: 4, step: 0.05}
 };
 
 /** Layers: more lines along a wall's path (a ring beside it, a star across it), up to this many. */
@@ -60,7 +62,7 @@ export function normalizeLayer(l={}) {
   const kind = l.kind === "star" ? "star" : "line";
   const out = {kind, style: l.style in LINE_STYLES ? l.style : "beam", palette: paletteOf(l.palette),
     seed: Math.abs(Math.round(num(l.seed, 11))) % 100000};
-  const defaults = {width: kind === "star" ? 0.15 : 0.18, scale: 1, speed: 1, intensity: 1, glow: 0.8, alpha: 1};
+  const defaults = {width: kind === "star" ? 0.15 : 0.18, scale: 1, speed: 1, intensity: 1, glow: 0.8, alpha: 1, pulse: 0, pulseRate: 0.5};
   for ( const [k, f] of Object.entries(LOOK_LIMITS) ) out[k] = clamp(num(l[k], defaults[k]), f.min, f.max);
   if ( kind === "line" ) out.offset = clamp(num(l.offset, -0.5), LAYER_LIMITS.offset.min, LAYER_LIMITS.offset.max);
   else {
@@ -78,7 +80,7 @@ export function normalizeLook(l={}) {
   const style = l.style in LINE_STYLES ? l.style : "fire";
   const palette = Array.from({length: 4}, (_, i) => (HEX.test(l.palette?.[i] ?? "") ? l.palette[i].toLowerCase() : P.fire[i]));
   const out = {style, palette, seed: Math.abs(Math.round(num(l.seed, 7))) % 100000};
-  const defaults = {width: 0.8, scale: 1, speed: 1, intensity: 1, glow: 0.7, alpha: 1};
+  const defaults = {width: 0.8, scale: 1, speed: 1, intensity: 1, glow: 0.7, alpha: 1, pulse: 0, pulseRate: 0.5};
   for ( const [k, f] of Object.entries(LOOK_LIMITS) ) out[k] = clamp(num(l[k], defaults[k]), f.min, f.max);
   // A layer's "own colours" switch: on, it starts from the wall's colours; off, it goes back to them
   out.layers = (Array.isArray(l.layers) ? l.layers : []).filter(x => x && (typeof x === "object")).slice(0, MAX_LAYERS).map(x => {
@@ -125,13 +127,19 @@ export function normalizeWallPreset(p={}) {
   };
 }
 
+/** Where an effect wall is drawn: on Foundry walls (the walls carry it), or along an animator path. */
+export const SOURCES = {walls: "On walls", path: "Along an animation path"};
+
 /** A wall on a scene. */
 export function normalizeWall(w={}) {
   const {category, builtin, ...base} = normalizeWallPreset(w);
+  const onWalls = w.source?.kind === "walls";
+  // Following a token needs the token's animation path: on walls, the effect shows all at once instead
+  if ( onWalls && (base.reveal.mode === "follow") ) base.reveal = normalizeReveal({...base.reveal, mode: "full"});
   return {
     ...base,
     preset: idOrNull(w.preset),
-    source: {animId: idOrNull(w.source?.animId)},
+    source: onWalls ? {kind: "walls"} : {kind: "path", animId: idOrNull(w.source?.animId)},
     // v14 scene levels: the level it is on (null: every level)
     level: idOrNull(w.level),
     elevation: num(w.elevation, 0),
@@ -194,6 +202,10 @@ export const BUILTIN_WALLS = [
     ]}),
   wp("wall-of-force", "Wall of force", "A shimmering, nearly invisible barrier.",
     {style: "force", palette: P.electric, width: 0.45, speed: 0.6}, {blocks: "move"}),
+  wp("pulsing-ward", "Pulsing ward", "An arcane barrier that throbs with power: put it on a room's walls or a sealed door.",
+    {style: "force", palette: P.arcane, width: 0.5, speed: 0.4, glow: 1, pulse: 0.7, pulseRate: 0.8}),
+  wp("pulsing-runes", "Pulsing runes", "Glyphs along the wall that glow and fade like a slow heartbeat.",
+    {style: "runes", palette: P.holy, width: 0.45, speed: 0.3, glow: 1, pulse: 0.8, pulseRate: 0.5}),
   wp("wall-of-shadow", "Wall of shadow", "Writhing darkness nobody can see through.",
     {style: "shadow", palette: P.shadow, width: 1, speed: 0.5}, {blocks: "sight"}),
   wp("toxic-fumes", "Toxic fumes", "A creeping line of poisonous smog.",

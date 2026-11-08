@@ -1,7 +1,8 @@
 // The Mold tool (Kostis's Flying Paths controls): shape a placed particle by hand, right where it stands. Click a
 // particle to pick it, then drag its points, drag an edge to pull out a new corner, or drag inside to move the whole
 // outline; double-click a point to make it sharp or round, double-click an edge to add a point, right-click a point to
-// remove it. Every change is one Ctrl+Z step.
+// remove it. The cross is the particle's centre: drag it anywhere (the shape stays where it is), double-click it to
+// centre the particle on its shape. Every change is one Ctrl+Z step.
 
 import {FLAG_PARTICLE, HUB_ID, MODULE_ID, NO_HISTORY} from "./const.js";
 import {OUTLINE_NODES, insertNode, moveNode, moveOutline, nearestNode, nearestOnOutline, normalizeOutline, outlineKey,
@@ -9,8 +10,9 @@ import {OUTLINE_NODES, insertNode, moveNode, moveOutline, nearestNode, nearestOn
 import {normalizePreset} from "./presets.js";
 import {ParticleTokens} from "./tokens.js";
 import {bake} from "./textures.js";
-import {remember, restore, snapshot} from "./undo.js";
+import {PLACE, remember, restore, snapshot} from "./undo.js";
 import {selectedTokens} from "./selection.js";
+import {centreUpdate, frameOf, pivotUpdate, toLocal, toWorld} from "./shape-frame.js";
 
 const hub = () => game.modules.get(HUB_ID)?.api;
 
@@ -31,7 +33,10 @@ export class MoldTool {
   /** Changes are saved one after another, in order. */
   static #queue = Promise.resolve();
 
-  /** Outlines being saved (token id → {outline}): the points stay where they were left meanwhile. */
+  /**
+   * Outlines being saved (token id → {outline, square}): the points stay where they were left meanwhile. `square` is
+   * the token's new place and size when its centre moves (the points are drawn there until it lands).
+   */
   static #pending = new Map();
 
   static #hinted = false;
@@ -74,23 +79,15 @@ export class MoldTool {
 
   /** The particle's image square on the map: centre, half sizes (negative when mirrored) and turn. */
   static #frame(doc) {
-    const t = doc.object;
-    if ( !t ) return null;
-    const half = Math.min(t.w, t.h) / 2;
-    const angle = t.mesh?.rotation ?? 0;
-    return {c: t.center, hx: half * (doc.texture?.scaleX || 1), hy: half * (doc.texture?.scaleY || 1), cos: Math.cos(angle), sin: Math.sin(angle)};
+    return doc.object ? frameOf(doc, this.#pending.get(doc.id)?.square ?? {}) : null;
   }
 
   static #toWorld(f, p) {
-    const x = p.x * f.hx;
-    const y = p.y * f.hy;
-    return {x: f.c.x + (x * f.cos) - (y * f.sin), y: f.c.y + (x * f.sin) + (y * f.cos)};
+    return toWorld(f, p);
   }
 
   static #toLocal(f, w) {
-    const dx = w.x - f.c.x;
-    const dy = w.y - f.c.y;
-    return {x: ((dx * f.cos) + (dy * f.sin)) / f.hx, y: ((-dx * f.sin) + (dy * f.cos)) / f.hy};
+    return toLocal(f, w);
   }
 
   /** The outline shown for a particle (being saved, its own, or the circle it is molded from). */
@@ -104,13 +101,15 @@ export class MoldTool {
     return REACH / (canvas.stage.scale.x * Math.max(1, Math.min(Math.abs(f.hx), Math.abs(f.hy))));
   }
 
-  /** What is under a point: {kind: "node", index} | {kind: "edge", near} | {kind: "inside"} | null. */
+  /** What is under a point: {kind: "pivot"} | {kind: "node", index} | {kind: "edge", near} | {kind: "inside"} | null. */
   static #hit(doc, p) {
     const f = this.#frame(doc);
     if ( !f ) return null;
     const o = this.#drag?.outline ?? this.#outlineOf(doc);
     const q = this.#toLocal(f, p);
     const reach = this.#reach(f);
+    // The centre comes first (it may sit right on a point or an edge)
+    if ( Math.hypot(p.x - f.c.x, p.y - f.c.y) <= REACH / (canvas.stage.scale.x || 1) ) return {kind: "pivot", q, o};
     const node = nearestNode(o, q);
     if ( node.distance <= reach ) return {kind: "node", index: node.index, q, o};
     const near = nearestOnOutline(o, q);
@@ -148,7 +147,7 @@ export class MoldTool {
 
   static #draw() {
     if ( !this.#active ) {
-      this.#graphics?.clear?.();
+      this.#clearGraphics();
       return;
     }
     const g = this.#graphicsLayer();
@@ -175,6 +174,16 @@ export class MoldTool {
     g.moveTo(pts[0].x, pts[0].y);
     for ( const p of pts.slice(1) ) g.lineTo(p.x, p.y);
     g.closePath();
+    // The centre: a cross (where it is being dragged to, while it is)
+    const c = this.#drag?.mode === "pivot" ? this.#drag.to : f.c;
+    for ( const [width, color, alpha] of [[4, 0x000000, 0.4], [2, 0x4dd2ff, 1]] ) {
+      g.lineStyle(width * s, color, alpha);
+      g.moveTo(c.x - (9 * s), c.y);
+      g.lineTo(c.x + (9 * s), c.y);
+      g.moveTo(c.x, c.y - (9 * s));
+      g.lineTo(c.x, c.y + (9 * s));
+      g.drawCircle(c.x, c.y, 4 * s);
+    }
     // The points: round ones as circles, corners as squares
     for ( const n of o.nodes ) {
       const w = this.#toWorld(f, n);
@@ -218,7 +227,12 @@ export class MoldTool {
     for ( const [name, id] of this.#hooks ) Hooks.off(name, id);
     this.#hooks = [];
     this.#endDrag();
-    this.#graphics?.clear?.();
+    this.#clearGraphics();
+  }
+
+  /** (The canvas may have been redrawn, taking the graphics with it.) */
+  static #clearGraphics() {
+    if ( this.#graphics && !this.#graphics.destroyed ) this.#graphics.clear();
   }
 
   /* -------------------------------------------- */
@@ -236,6 +250,7 @@ export class MoldTool {
   static #doubleClick(_event, p) {
     const doc = this.target;
     const hit = doc ? this.#hit(doc, p) : null;
+    if ( hit?.kind === "pivot" ) return this.#recentre(doc);
     if ( hit?.kind === "node" ) return this.#save(doc, toggleCorner(hit.o, hit.index), "MoldCorner");
     if ( hit?.kind === "edge" ) return this.#save(doc, insertNode(hit.o, hit.near.segment, hit.near.x, hit.near.y), "MoldPoint");
   }
@@ -260,7 +275,7 @@ export class MoldTool {
     }
     const base = hit.o;
     this.#drag = {id: doc.id, mode: hit.kind === "inside" ? "move" : hit.kind, index: hit.index, near: hit.near, base, initial: base,
-      start: hit.q, outline: base};
+      start: hit.q, outline: base, from: {x: p.x, y: p.y}, to: {x: p.x, y: p.y}};
   }
 
   static #dragMove(_event, p) {
@@ -269,6 +284,11 @@ export class MoldTool {
     if ( !g || !doc || (doc.id !== g.id) ) return;
     const f = this.#frame(doc);
     if ( !f ) return;
+    // The centre follows the pointer; the shape stays put until it is let go
+    if ( g.mode === "pivot" ) {
+      g.to = {x: p.x, y: p.y};
+      return this.#draw();
+    }
     const q = this.#toLocal(f, p);
     if ( g.mode === "edge" ) {
       // Pulling an edge makes a new corner there (unless the outline has all the points it may have)
@@ -298,6 +318,12 @@ export class MoldTool {
     this.#drag = null;
     const doc = this.target;
     if ( !g || !doc || (doc.id !== g.id) ) return this.#draw();
+    if ( g.mode === "pivot" ) {
+      const f = this.#frame(doc);
+      const moved = f && (Math.hypot(g.to.x - g.from.x, g.to.y - g.from.y) > 1);
+      // (By how far it was dragged: the press needn't have been on its exact middle)
+      return moved ? this.#movePivot(doc, {x: f.c.x + (g.to.x - g.from.x), y: f.c.y + (g.to.y - g.from.y)}) : this.#draw();
+    }
     if ( outlineKey(g.outline) === outlineKey(g.initial) ) {
       this.#settle(doc.id);
       return this.#draw();
@@ -319,7 +345,8 @@ export class MoldTool {
   /** Show a particle as it is, or with the shape it is being given while that is saved. */
   static #settle(id) {
     const mark = this.#pending.get(id);
-    const preset = mark ? canvas.scene?.tokens.get(id)?.getFlag(MODULE_ID, FLAG_PARTICLE)?.preset : null;
+    // (A shape whose token is about to move is shown once it has: in the old square it would be in the wrong place)
+    const preset = mark && !mark.square ? canvas.scene?.tokens.get(id)?.getFlag(MODULE_ID, FLAG_PARTICLE)?.preset : null;
     ParticleTokens.previewLook([id], preset ? {...preset, outline: mark.outline} : null);
   }
 
@@ -327,15 +354,36 @@ export class MoldTool {
   /*  Saving                                      */
   /* -------------------------------------------- */
 
+  /** Move the particle's centre to a point on the map, its shape staying where it is (one undo step). */
+  static #movePivot(doc, point) {
+    const data = doc.getFlag(MODULE_ID, FLAG_PARTICLE);
+    if ( !data?.preset ) return;
+    const u = pivotUpdate(doc, point, {preset: normalizePreset({...data.preset, outline: this.#outlineOf(doc)}),
+      data: this.#pending.get(doc.id)?.square});
+    return this.#save(doc, u.outline, "MoldCentre", u);
+  }
+
+  /** Centre the particle on its shape and fit its square round it. */
+  static #recentre(doc) {
+    const data = doc.getFlag(MODULE_ID, FLAG_PARTICLE);
+    if ( !data?.preset ) return;
+    const u = centreUpdate(doc, {preset: normalizePreset({...data.preset, outline: this.#outlineOf(doc)}),
+      data: this.#pending.get(doc.id)?.square});
+    if ( !u ) return ui.notifications.info("KPE.Info.Centred", {localize: true});
+    return this.#save(doc, u.outline, "MoldCentre", u);
+  }
+
   /**
    * Give a particle a new outline (for everyone): its image is made first, the change is one undo step.
+   * @param {object} [square]   A new place and size for the token too ({x, y, width, height}: its centre moved)
    * @returns {Promise<void>}
    */
-  static #save(doc, outline, label) {
+  static #save(doc, outline, label, square=null) {
     const scene = doc.parent;
     const id = doc.id;
     outline = normalizeOutline(outline);
-    const mark = {outline: outline ?? outlineShape("circle")};
+    // (A later change waiting on this one starts from the square this one gives the token)
+    const mark = {outline: outline ?? outlineShape("circle"), square: square ?? this.#pending.get(id)?.square ?? null};
     this.#pending.set(id, mark);
     this.#draw();
     const run = async () => {
@@ -343,13 +391,14 @@ export class MoldTool {
       const data = current?.getFlag(MODULE_ID, FLAG_PARTICLE);
       if ( !data?.preset ) return;
       const preset = normalizePreset({...data.preset, outline});
-      // Keep showing the new shape while its image is made
-      ParticleTokens.previewLook([id], preset);
+      // Keep showing the new shape while its image is made (unless the token moves with it: then once it has)
+      if ( !mark.square ) ParticleTokens.previewLook([id], preset);
       try {
         const src = await bake(preset);
-        const before = snapshot([current], ["texture.src"]);
-        await current.update({"texture.src": src, flags: {[MODULE_ID]: {[FLAG_PARTICLE]: {preset, variant: data.variant ?? 0}}}},
-          {[NO_HISTORY]: true});
+        const place = square ? {x: square.x, y: square.y, width: square.width, height: square.height} : {};
+        const before = snapshot([current], ["texture.src", ...Object.keys(place)]);
+        await current.update({...place, "texture.src": src, flags: {[MODULE_ID]: {[FLAG_PARTICLE]: {preset, variant: data.variant ?? 0}}}},
+          {[NO_HISTORY]: true, ...PLACE});
         remember(game.i18n.format(`KPE.Undo.${label}`, {name: current.name}), () => restore(scene, before), scene);
       } catch(err) {
         console.error(`${MODULE_ID} | mold`, err);

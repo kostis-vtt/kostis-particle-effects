@@ -4,7 +4,7 @@
 
 import {ANIMATOR_ID, DEL, FLAG_AURAS, FLAG_EMITTERS, FLAG_PARTICLE, FLAG_SPAWN, HUB_ID, MODULE_ID, MODULE_TITLE, NO_HISTORY} from "./const.js";
 import {KINDS} from "./shader.js";
-import {LOOK_FIELDS, PALETTE_PRESETS, normalizePreset} from "./presets.js";
+import {LOOK_FIELDS, OBSTACLES, PALETTE_PRESETS, TOKEN_LAYERS, TOKEN_SEEN, normalizePreset} from "./presets.js";
 import {normalizeAura} from "./auras.js";
 import {Library} from "./library.js";
 import {ParticleTokens} from "./tokens.js";
@@ -12,16 +12,28 @@ import {bake, thumbnail} from "./textures.js";
 import {Preview} from "./preview.js";
 import {selectedTokens} from "./selection.js";
 import {CONTROL_MODES, controlOf, setControl} from "./ownership.js";
-import {copies, recreate, remember, removeTokens, restore, snapshot} from "./undo.js";
+import {PLACE, copies, recreate, remember, removeTokens, restore, snapshot} from "./undo.js";
 import {MoldControls, outlineToolsContext} from "./outline-editor.js";
 import {particleToSeal} from "./seal.js";
-import {ChoiceGuard, collapseFor, finishMapWork, rememberPosition, savePosition, savedPosition} from "./window-ui.js";
+import {centreUpdate} from "./shape-frame.js";
+import {ChoiceGuard, closeForMapWork, rememberPosition, savePosition, savedPosition} from "./window-ui.js";
 
 const L = (key, data) => (data ? game.i18n.format(`KPE.Undo.${key}`, data) : game.i18n.localize(`KPE.Undo.${key}`));
 /** Token fields each setting changes (for undo). */
 const TOKEN_FIELDS = {
-  size: ["width", "height", "x", "y"], lightRadius: ["light"], lightAlpha: ["light"], lightColor: ["light"], lightAnimation: ["light"]
+  size: ["width", "height", "x", "y"], lightRadius: ["light"], lightAlpha: ["light"], lightColor: ["light"], lightAnimation: ["light"],
+  // (Kept in the particle's own flag, which every snapshot holds)
+  layer: [], seen: [], obstacle: []
 };
+/** Token settings that live in a particle's preset. */
+const PRESET_TOKEN_KEYS = ["layer", "seen", "obstacle"];
+const selectOptions = (record, value) => Object.entries(record).map(([k, v]) => ({value: k, label: v, selected: k === value}));
+
+/** A look for one particle: the look's own, with the particle's own token settings (drawing order, who sees it, obstacle). */
+function lookFor(preset, doc) {
+  const own = normalizePreset(doc.getFlag(MODULE_ID, FLAG_PARTICLE)?.preset ?? {}).token;
+  return normalizePreset({...preset, token: {...preset.token, ...Object.fromEntries(PRESET_TOKEN_KEYS.map(k => [k, own[k]]))}});
+}
 
 const {ApplicationV2, HandlebarsApplicationMixin, DialogV2} = foundry.applications.api;
 
@@ -88,6 +100,7 @@ export class ParticleManager extends HandlebarsApplicationMixin(ApplicationV2) {
       moldSharp: ParticleManager.#onMold,
       moldRound: ParticleManager.#onMold,
       moldMirror: ParticleManager.#onMold,
+      moldCentre: ParticleManager.#onCentre,
       moldReset: ParticleManager.#onMold,
       makeSeal: ParticleManager.#onMakeSeal
     }
@@ -333,9 +346,10 @@ export class ParticleManager extends HandlebarsApplicationMixin(ApplicationV2) {
         kinds: Object.entries(KINDS).map(([k, v]) => ({value: k, label: v.label, selected: k === draft.kind})),
         palette: draft.palette.map((c, i) => ({i, value: c})),
         palettes: Object.entries(PALETTE_PRESETS).map(([key, colors]) => ({key, gradient: `linear-gradient(90deg, ${colors.join(", ")})`})),
-        outline: outlineToolsContext(draft.outline, this.#mold.molding),
+        outline: {...outlineToolsContext(draft.outline, this.#mold.molding),
+          centreTip: "Put each token's centre in the middle of its shape and fit the token round it (the shape stays where it is on the map)"},
         // A rune circle can become a seal: an effect wall in its look, stretched over a room (walls are the GM's)
-        canSeal: game.user.isGM && !!kaa() && (parts.length === 1) && (draft.kind === "rune"),
+        canSeal: game.user.isGM && (parts.length === 1) && (draft.kind === "rune"),
         groups: LOOK_GROUPS.map(g => ({label: g.label, fields: g.keys.map(k => {
           const f = LOOK_FIELDS[k];
           return {key: `look.${k}`, label: f.label, min: f.min, max: f.max, step: f.step, value: draft.look[k], text: fmt(draft.look[k], f.step)};
@@ -357,6 +371,11 @@ export class ParticleManager extends HandlebarsApplicationMixin(ApplicationV2) {
       lightColor: light.color ? String(light.color) : (parts[0] ? normalizePreset(parts[0].getFlag(MODULE_ID, FLAG_PARTICLE).preset).palette[2] : "#ffffff"),
       lightAnimations: LIGHT_ANIMATIONS.map(v => ({value: v, label: v, selected: (light.animation?.type ?? "none") === v || (!light.animation?.type && v === "none")}))
     };
+    if ( parts.length ) {
+      const t = normalizePreset(parts[0].getFlag(MODULE_ID, FLAG_PARTICLE).preset).token;
+      Object.assign(ctx.token, {particle: true, layers: selectOptions(TOKEN_LAYERS, t.layer), seen: selectOptions(TOKEN_SEEN, t.seen),
+        obstacles: selectOptions(OBSTACLES, t.obstacle)});
+    }
 
     // Who controls them (GM, particles only)
     if ( game.user.isGM && parts.length ) {
@@ -452,19 +471,14 @@ export class ParticleManager extends HandlebarsApplicationMixin(ApplicationV2) {
   }
 
   /** @override */
-  async close(options={}) {
-    // Escape while this window is tucked away for map work ends that work and brings it back (instead of closing it)
-    if ( options.closeKey && finishMapWork(this) ) return this;
-    return super.close(options);
-  }
-
-  /** @override */
   _onClose(options) {
     super._onClose(options);
     savePosition(this);
-    this.#dropDraft();
     this.#mold.destroy();
     this.#preview.destroy();
+    // Closed for map work: the same manager (with its unsaved look, still shown on the map) opens again
+    if ( options?.mapWork ) return;
+    this.#dropDraft();
     ParticleManager.#instance = null;
   }
 
@@ -587,8 +601,9 @@ export class ParticleManager extends HandlebarsApplicationMixin(ApplicationV2) {
 
   /** Token settings apply to every selected token. */
   async #editToken(key, value) {
-    const docs = this.#docs();
     const scene = this.scene;
+    // Settings kept in the particle's preset only go to particles
+    const docs = PRESET_TOKEN_KEYS.includes(key) ? this.#particles() : this.#docs();
     if ( !docs.length ) return;
     const grid = scene.dimensions.size;
     const distance = scene.dimensions.distance || 1;
@@ -610,12 +625,15 @@ export class ParticleManager extends HandlebarsApplicationMixin(ApplicationV2) {
         case "lightAnimation": u["light.animation.type"] = value === "none" ? null : value; break;
         case "disposition": u.disposition = Number(value); break;
         case "name": if ( docs.length === 1 ) u.name = value; break;
+        case "layer":
+        case "seen":
+        case "obstacle": u[`flags.${MODULE_ID}.${FLAG_PARTICLE}.preset.token.${key}`] = value; break;
         default: u[key] = value;
       }
       return u;
     });
     const before = snapshot(docs, TOKEN_FIELDS[key] ?? [key === "lightRadius" ? "light" : key]);
-    await scene.updateEmbeddedDocuments("Token", updates, {animate: false, [NO_HISTORY]: true});
+    await scene.updateEmbeddedDocuments("Token", updates, {[NO_HISTORY]: true, ...PLACE});
     remember(L("EditToken", {field: game.i18n.localize(`KPE.Manager.Field.${key}`)}), () => restore(scene, before), scene);
     this.render();
   }
@@ -626,6 +644,36 @@ export class ParticleManager extends HandlebarsApplicationMixin(ApplicationV2) {
 
   static #onMold(_event, target) {
     if ( this.#mold.action(target.dataset.action) ) this.render();
+  }
+
+  /**
+   * Centre the selected particles on their shapes: each token moves to its shape's middle and fits round it, the
+   * shapes staying where they are (unsaved look edits are applied with it).
+   */
+  static async #onCentre() {
+    const parts = this.#particles();
+    if ( !parts.length ) return;
+    const draft = this.#draft?._dirty ? normalizePreset(this.#draft) : null;
+    const scene = this.scene;
+    const updates = [];
+    for ( const d of parts ) {
+      const data = d.getFlag(MODULE_ID, FLAG_PARTICLE);
+      const preset = draft ? lookFor(draft, d) : normalizePreset(data.preset);
+      const u = centreUpdate(d, {preset});
+      if ( !u && !draft ) continue;
+      const next = normalizePreset({...preset, outline: u ? u.outline : preset.outline});
+      const src = await bake(next);
+      updates.push({_id: d.id, ...(u ? {x: u.x, y: u.y, width: u.width, height: u.height} : {}), "texture.src": src,
+        flags: {[MODULE_ID]: {[FLAG_PARTICLE]: {preset: next, variant: data.variant ?? 0}}}});
+    }
+    if ( !updates.length ) return ui.notifications.info("KPE.Info.Centred", {localize: true});
+    ParticleTokens.previewLook(parts.map(d => d.id), null);
+    const before = snapshot(parts, ["x", "y", "width", "height", "texture.src"]);
+    await scene.updateEmbeddedDocuments("Token", updates, {[NO_HISTORY]: true, ...PLACE});
+    remember(L("Centre", {count: updates.length}), () => restore(scene, before), scene);
+    this.#draft = null;
+    this.#draftFor = "";
+    this.render();
   }
 
   /** Turn the selected rune circle into a seal you can stretch over a room (with what you see, unsaved edits included). */
@@ -675,7 +723,7 @@ export class ParticleManager extends HandlebarsApplicationMixin(ApplicationV2) {
 
   static #onPlaceNew() {
     game.modules.get(HUB_ID)?.api.activateTool("kpePlace");
-    collapseFor("kpePlace", this);
+    closeForMapWork(this);
   }
 
   static async #onClearScene() {
@@ -720,7 +768,8 @@ export class ParticleManager extends HandlebarsApplicationMixin(ApplicationV2) {
     const src = await bake(preset);
     const follow = this.element?.querySelector("[name='lightFollows']")?.checked ?? true;
     const updates = parts.map(d => {
-      const u = {_id: d.id, "texture.src": src, flags: {[MODULE_ID]: {[FLAG_PARTICLE]: {preset, variant: d.getFlag(MODULE_ID, FLAG_PARTICLE)?.variant ?? 0}}}};
+      const u = {_id: d.id, "texture.src": src,
+        flags: {[MODULE_ID]: {[FLAG_PARTICLE]: {preset: lookFor(preset, d), variant: d.getFlag(MODULE_ID, FLAG_PARTICLE)?.variant ?? 0}}}};
       if ( follow && d.light?.dim ) u["light.color"] = preset.palette[2];
       return u;
     });

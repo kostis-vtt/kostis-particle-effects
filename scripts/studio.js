@@ -2,7 +2,7 @@
 
 import {ANIMATOR_ID, HUB_ID, MODULE_ID, MODULE_TITLE} from "./const.js";
 import {KINDS} from "./shader.js";
-import {CATEGORIES, LOOK_FIELDS, PALETTE_PRESETS, normalizePreset} from "./presets.js";
+import {CATEGORIES, LOOK_FIELDS, OBSTACLES, PALETTE_PRESETS, TOKEN_LAYERS, TOKEN_SEEN, normalizePreset} from "./presets.js";
 import {AREAS, BEHAVIORS, BLENDS, EMITTER_FIELDS, normalizeEmitter} from "./emitter-presets.js";
 import {ANCHORS, LIFETIMES, SPAWN_AT, normalizeEffect} from "./effect-presets.js";
 import {EFFECT_OWNERS} from "./ownership.js";
@@ -16,9 +16,10 @@ import {LINE_STYLES} from "./line-shader.js";
 import {MAX_LAYERS, normalizeLayer, normalizeWallPreset} from "./wall-presets.js";
 import {wallEditorContext} from "./wall-ui.js";
 import {wallThumbnail} from "./wall-render.js";
-import {DRAW_TOOLS} from "./wall-manager.js";
+import {WALL_SHAPES, WallShapeTool} from "./wall-tools.js";
+import {Walls} from "./walls-api.js";
 import {MoldControls, outlineToolsContext} from "./outline-editor.js";
-import {ChoiceGuard, collapseFor, collapseUntilDrawn, finishMapWork, rememberPosition, savePosition, savedPosition} from "./window-ui.js";
+import {ChoiceGuard, closeForMapWork, rememberPosition, savePosition, savedPosition} from "./window-ui.js";
 
 const {ApplicationV2, HandlebarsApplicationMixin, DialogV2} = foundry.applications.api;
 
@@ -76,6 +77,7 @@ export class ParticleStudio extends HandlebarsApplicationMixin(ApplicationV2) {
       castEffect: ParticleStudio.#onCast,
       wallPalette: ParticleStudio.#onWallPalette,
       drawWall: ParticleStudio.#onDrawWall,
+      applyWall: ParticleStudio.#onApplyWall,
       openWalls: ParticleStudio.#onOpenWalls,
       undo: ParticleStudio.#onUndo,
       openManager: ParticleStudio.#onOpenManager,
@@ -84,6 +86,7 @@ export class ParticleStudio extends HandlebarsApplicationMixin(ApplicationV2) {
       moldSharp: ParticleStudio.#onMold,
       moldRound: ParticleStudio.#onMold,
       moldMirror: ParticleStudio.#onMold,
+      moldCentre: ParticleStudio.#onMold,
       moldReset: ParticleStudio.#onMold,
       addLayer: ParticleStudio.#onAddLayer,
       shapeMotion: ParticleStudio.#onShapeMotion,
@@ -111,8 +114,8 @@ export class ParticleStudio extends HandlebarsApplicationMixin(ApplicationV2) {
 
   #category = {particles: "orbs", emitters: "emitters", effects: "effects", walls: "walls"};
 
-  /** The animator tool new walls are drawn with. */
-  #wallTool = "pen";
+  /** How new walls are drawn: Foundry's wall tool, or a shape. */
+  #wallTool = "walls";
 
   #search = "";
 
@@ -221,8 +224,7 @@ export class ParticleStudio extends HandlebarsApplicationMixin(ApplicationV2) {
       return {
         walls: true,
         w: wallEditorContext(item),
-        tools: Object.entries(DRAW_TOOLS).map(([k, t]) => ({value: k, label: t.label, selected: k === this.#wallTool})),
-        animator: !!game.modules.get(ANIMATOR_ID)?.active
+        tools: Object.entries(WALL_SHAPES).map(([k, t]) => ({value: k, label: t.label, selected: k === this.#wallTool}))
       };
     }
     if ( tab === "particles" ) {
@@ -235,6 +237,9 @@ export class ParticleStudio extends HandlebarsApplicationMixin(ApplicationV2) {
         groups: LOOK_GROUPS.map(g => ({label: g.label,
           fields: g.keys.map(k => ({...this.#slider(item.look, k, LOOK_FIELDS[k]), key: `look.${k}`}))})),
         token: item.token,
+        layers: selectOptions(TOKEN_LAYERS, item.token.layer),
+        seen: selectOptions(TOKEN_SEEN, item.token.seen),
+        obstacles: selectOptions(OBSTACLES, item.token.obstacle),
         lightAnimations: ["none", "pulse", "torch", "flame", "wave", "fog", "energy"].map(v => ({value: v, label: v, selected: v === item.token.light.animation}))
       };
     }
@@ -316,13 +321,6 @@ export class ParticleStudio extends HandlebarsApplicationMixin(ApplicationV2) {
   }
 
   /** @override */
-  async close(options={}) {
-    // Escape while this window is tucked away for map work ends that work and brings it back (instead of closing it)
-    if ( options.closeKey && finishMapWork(this) ) return this;
-    return super.close(options);
-  }
-
-  /** @override */
   _onClose(options) {
     super._onClose(options);
     savePosition(this);
@@ -330,7 +328,8 @@ export class ParticleStudio extends HandlebarsApplicationMixin(ApplicationV2) {
     this.#settingHooks = [];
     this.#mold.destroy();
     this.#preview.destroy();
-    ParticleStudio.#instance = null;
+    // Closed for map work: the same studio (with its unsaved edits) opens again
+    if ( !options?.mapWork ) ParticleStudio.#instance = null;
   }
 
   #showPreview() {
@@ -564,7 +563,7 @@ export class ParticleStudio extends HandlebarsApplicationMixin(ApplicationV2) {
   static #onSpawnTool() {
     State.useDraft("particles", this.#current("particles"));
     game.modules.get(HUB_ID)?.api.activateTool("kpePlace");
-    collapseFor("kpePlace", this);
+    closeForMapWork(this);
     ui.notifications.info("KPE.Info.ClickToPlace", {localize: true});
   }
 
@@ -600,7 +599,7 @@ export class ParticleStudio extends HandlebarsApplicationMixin(ApplicationV2) {
   static #onPlaceEmitter() {
     State.useDraft("emitters", this.#current("emitters"));
     game.modules.get(HUB_ID)?.api.activateTool("kpeEmitter");
-    collapseFor("kpeEmitter", this);
+    closeForMapWork(this);
     ui.notifications.info("KPE.Info.ClickToPlace", {localize: true});
   }
 
@@ -628,13 +627,25 @@ export class ParticleStudio extends HandlebarsApplicationMixin(ApplicationV2) {
     this.render();
   }
 
-  /** Draw a new wall in this style with the animator's tools. */
-  static async #onDrawWall() {
+  /** The wall look being edited (as it is, unsaved changes included). */
+  #wallPreset() {
     const item = this.#current("walls");
-    if ( !item ) return;
-    const preset = item.builtin && !this.#dirty.walls ? item.id : item;
-    const wall = await game.modules.get(MODULE_ID).api.walls.draw(preset, {tool: this.#wallTool});
-    if ( wall ) collapseUntilDrawn(this, wall.source.animId);
+    if ( !item ) return null;
+    return item.builtin && !this.#dirty.walls ? item.id : item;
+  }
+
+  /** Draw walls with this effect: Foundry's own wall tool, or a shape dragged on the map. */
+  static #onDrawWall() {
+    const preset = this.#wallPreset();
+    if ( preset && WallShapeTool.start(preset, this.#wallTool) ) closeForMapWork(this);
+  }
+
+  /** Put this effect on the walls selected on the Walls layer. */
+  static async #onApplyWall() {
+    const preset = this.#wallPreset();
+    const walls = (canvas.walls?.controlled ?? []).map(w => w.document);
+    if ( !walls.length ) return ui.notifications.warn("KPE.Warn.SelectWalls", {localize: true});
+    if ( preset ) await Walls.apply(preset, walls);
   }
 
   static #onOpenWalls() {
@@ -647,7 +658,7 @@ export class ParticleStudio extends HandlebarsApplicationMixin(ApplicationV2) {
     if ( effect.spawnAt === "point" ) {
       State.useDraft("effects", effect);
       game.modules.get(HUB_ID)?.api.activateTool("kpeCast");
-      collapseFor("kpeCast", this);
+      closeForMapWork(this);
       ui.notifications.info("KPE.Info.ClickToCast", {localize: true});
       return;
     }

@@ -1,16 +1,17 @@
 // Outlines: the shape a particle is molded into. An outline is a closed loop of nodes in the particle's own square
-// (-1..1 on each axis, y down like the image), each node a sharp corner or a smooth curve. The shader reads it as a
-// radius for every direction from the centre, so every look (rings, glows, rune bands, shields) follows the outline.
-// Pure functions: the studio, the manager and the map tool all edit outlines through these.
+// (-1..1 on each axis, y down like the image), each node a sharp corner or a smooth curve. Any shape will do (arches,
+// crescents, stars): the shader reads it as a distance field, how deep inside the outline each point is, so every look
+// (rings, glows, rune bands, shields) follows the outline's edges. Pure functions: the studio, the manager and the map
+// tool all edit outlines through these.
 
 /** Fewest and most nodes an outline may have. */
 export const OUTLINE_NODES = {min: 3, max: 48};
 
-/** Directions the shader knows the outline's radius in. */
-export const PROFILE_SIZE = 128;
+/** The distance field covers the particle's square in this many texels a side. */
+export const FIELD_SIZE = 64;
 
-/** Radii are stored as 16-bit fractions of this (a molded shape may reach into the corners of its square: √2). */
-export const PROFILE_MAX = 1.5;
+/** The field holds the look's radius at each point as a 16-bit fraction of this (beyond it, the look is long gone). */
+export const FIELD_MAX = 2;
 
 const num = (v, d) => (Number.isFinite(Number(v)) ? Number(v) : d);
 const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
@@ -39,6 +40,22 @@ const ring = (count, radius, {start=-Math.PI / 2, smooth=0, rx=radius, ry=radius
   const a = start + ((Math.PI * 2 * i) / count);
   return node(Math.cos(a) * rx, Math.sin(a) * ry, smooth);
 });
+
+/** Points along an arc of a circle (angles in degrees, y down), the two ends sharp and the rest round. */
+const arc = (cx, cy, r, from, to, count, {ends=true}={}) => Array.from({length: count}, (_, i) => {
+  const a = ((from + (((to - from) * i) / (count - 1))) * Math.PI) / 180;
+  const end = (i === 0) || (i === count - 1);
+  return {x: cx + (Math.cos(a) * r), y: cy + (Math.sin(a) * r), smooth: end && ends ? 0 : 1};
+});
+
+/** A list of points moved so their box is centred in the square. */
+function centred(points) {
+  const xs = points.map(p => p.x);
+  const ys = points.map(p => p.y);
+  const cx = (Math.min(...xs) + Math.max(...xs)) / 2;
+  const cy = (Math.min(...ys) + Math.max(...ys)) / 2;
+  return points.map(p => node(p.x - cx, p.y - cy, p.smooth));
+}
 
 /** Seeded random numbers (the same blob for the same seed). */
 function rng(seed) {
@@ -69,7 +86,11 @@ export const OUTLINE_SHAPES = {
   shield: {label: "Shield", make: () => [node(-0.85, -0.85), node(0.85, -0.85), node(0.8, 0.05, 1), node(0, 0.95), node(-0.8, 0.05, 1)]},
   arch: {label: "Arch (doorway)", make: () => [node(-0.7, 0.95), node(0.7, 0.95), node(0.7, -0.15, 1), node(0.5, -0.75, 1), node(0, -0.95, 1),
     node(-0.5, -0.75, 1), node(-0.7, -0.15, 1)]},
-  blob: {label: "Random blob", make: ({seed=Date.now()}={}) => {
+  half: {label: "Half circle", make: () => centred(arc(0, 0, 0.96, 180, 360, 7))},
+  band: {label: "Arch band (a ring cut in half)", make: () => centred([...arc(0, 0, 0.96, 180, 360, 7), ...arc(0, 0, 0.56, 360, 180, 7)])},
+  crescent: {label: "Crescent", make: () => centred([...arc(0, 0, 0.96, 54.9, 305.1, 9),
+    ...arc(0.4, 0, 0.8, -79, -281, 7, {ends: false}).slice(1, -1)])},
+  blob:{label: "Random blob", make: ({seed=Date.now()}={}) => {
     const r = rng(seed);
     const n = 6 + Math.floor(r() * 3);
     return Array.from({length: n}, (_, i) => {
@@ -125,49 +146,242 @@ export function outlinePoints(o, perSegment=24) {
   return out;
 }
 
-/**
- * How far the outline reaches from the centre in each of `size` directions (angles from -π, clockwise on screen as y
- * points down): the farthest crossing of the outline, 0 where a direction never meets it.
- * @returns {Float32Array}
- */
-export function radialProfile(o, size=PROFILE_SIZE) {
-  const out = new Float32Array(size);
-  if ( !o?.nodes ) return out.fill(1);
-  const pts = outlinePoints(o, 16);
-  const n = pts.length;
+/** Is a point inside a closed list of points (even-odd, so a loop crossing itself still works)? */
+export function insidePoints(points, p) {
+  let hit = false;
+  for ( let i = 0, j = points.length - 1; i < points.length; j = i++ ) {
+    const a = points[i];
+    const b = points[j];
+    if ( ((a.y > p.y) !== (b.y > p.y)) && (p.x < (((b.x - a.x) * (p.y - a.y)) / (b.y - a.y)) + a.x) ) hit = !hit;
+  }
+  return hit;
+}
+
+const smoothstep = (a, b, v) => {
+  const t = clamp((v - a) / (b - a), 0, 1);
+  return t * t * (3 - (2 * t));
+};
+
+/** One pass of a 3×3 [1 2 1] blur over a square grid (its edge texels keep their neighbours inside the grid). */
+function blur(src, size) {
+  const out = new Float32Array(src.length);
+  const at = (i, j) => src[(clamp(j, 0, size - 1) * size) + clamp(i, 0, size - 1)];
   for ( let j = 0; j < size; j++ ) {
-    const a = -Math.PI + ((Math.PI * 2 * (j + 0.5)) / size);
-    const dx = Math.cos(a);
-    const dy = Math.sin(a);
-    let best = 0;
-    for ( let i = 0; i < n; i++ ) {
-      const p = pts[i];
-      const q = pts[(i + 1) % n];
-      const ex = q.x - p.x;
-      const ey = q.y - p.y;
-      const den = (dx * ey) - (dy * ex);
-      if ( Math.abs(den) < 1e-12 ) continue;
-      const t = ((p.x * ey) - (p.y * ex)) / den;
-      const s = ((p.x * dy) - (p.y * dx)) / den;
-      if ( (t > best) && (s >= 0) && (s <= 1) ) best = t;
+    for ( let i = 0; i < size; i++ ) {
+      out[(j * size) + i] = ((4 * at(i, j)) + (2 * (at(i - 1, j) + at(i + 1, j) + at(i, j - 1) + at(i, j + 1)))
+        + at(i - 1, j - 1) + at(i + 1, j - 1) + at(i - 1, j + 1) + at(i + 1, j + 1)) / 16;
     }
-    out[j] = Math.min(PROFILE_MAX, best);
   }
   return out;
 }
 
-/** The profile as texture data: 16 bits per direction in red (high byte) and green (low byte). */
-export function encodeProfile(profile, data=new Uint8Array(profile.length * 4)) {
-  for ( let j = 0; j < profile.length; j++ ) {
-    const v = Math.round((clamp(profile[j], 0, PROFILE_MAX) / PROFILE_MAX) * 65535);
-    data.set([v >> 8, v & 255, 0, 255], j * 4);
+/** How far a point is inside a closed list of points (negative outside). */
+function signedDepth(pts, px, py) {
+  let best = Infinity;
+  let hit = false;
+  const n = pts.length;
+  for ( let k = 0, j = n - 1; k < n; j = k++ ) {
+    const a = pts[j];
+    const b = pts[k];
+    if ( ((a.y > py) !== (b.y > py)) && (px < (((b.x - a.x) * (py - a.y)) / (b.y - a.y)) + a.x) ) hit = !hit;
+    const ex = b.x - a.x;
+    const ey = b.y - a.y;
+    const L2 = (ex * ex) + (ey * ey);
+    const t = L2 > 0 ? clamp((((px - a.x) * ex) + ((py - a.y) * ey)) / L2, 0, 1) : 0;
+    const dx = px - (a.x + (ex * t));
+    const dy = py - (a.y + (ey * t));
+    const d2 = (dx * dx) + (dy * dy);
+    if ( d2 < best ) best = d2;
+  }
+  const d = Math.sqrt(best);
+  return hit ? d : -d;
+}
+
+/**
+ * The outline as a distance field over the box round it (a little bigger, so the field's edge is outside the shape
+ * and the shape gets every texel however small it is in its square): at each texel (row by row from the top), the
+ * radius the look sees there: 0 at the outline's deepest point, 1 on the outline, more outside. Also the point the
+ * look is drawn round (its angles are measured from there, never from the token's centre, so moving the centre doesn't
+ * change the look) and how deep the deepest point is (in the square's units).
+ * @returns {{size: number, field: Float32Array, box: {x0, y0, x1, y1}, centre: {x: number, y: number}, depth: number}|null}
+ *   null: no inside
+ */
+export function shapeField(o, size=FIELD_SIZE) {
+  if ( !o?.nodes ) return null;
+  const pts = outlinePoints(o, 12);
+  const xs = pts.map(p => p.x);
+  const ys = pts.map(p => p.y);
+  const bx0 = Math.min(...xs);
+  const by0 = Math.min(...ys);
+  const bx1 = Math.max(...xs);
+  const by1 = Math.max(...ys);
+  const margin = (Math.max(bx1 - bx0, by1 - by0) * 0.08) + 0.02;
+  const box = {x0: bx0 - margin, y0: by0 - margin, x1: bx1 + margin, y1: by1 + margin};
+  const raw = new Float32Array(size * size);
+  let depth = 0;
+  let pole = null;
+  for ( let j = 0; j < size; j++ ) {
+    const py = box.y0 + (((j + 0.5) / size) * (box.y1 - box.y0));
+    for ( let i = 0; i < size; i++ ) {
+      const px = box.x0 + (((i + 0.5) / size) * (box.x1 - box.x0));
+      const s = signedDepth(pts, px, py);
+      raw[(j * size) + i] = s;
+      if ( s > depth ) {
+        depth = s;
+        pole = {x: px, y: py};
+      }
+    }
+  }
+  if ( !pole ) return null;
+  // The middle of the shape: its box's centre if that is (about) its deepest point or lies outside it (under an
+  // arch), else the deepest point (a drop, a heart)
+  const mid = {x: (bx0 + bx1) / 2, y: (by0 + by1) / 2};
+  const atMid = signedDepth(pts, mid.x, mid.y);
+  let centre = pole;
+  if ( atMid < 0 ) centre = mid;
+  else if ( atMid >= depth * 0.97 ) {
+    centre = mid;
+    depth = Math.max(depth, atMid);
+  }
+  const exact = new Float32Array(size * size);
+  for ( let k = 0; k < raw.length; k++ ) exact[k] = 1 - (raw[k] / depth);
+  // Deep inside, soften the ridges where the depths from two edges meet (a crease in the look otherwise); near the
+  // outline the field stays exact, so the shape keeps its edges
+  let soft = exact;
+  for ( let pass = 0; pass < 3; pass++ ) soft = blur(soft, size);
+  const field = new Float32Array(size * size);
+  let low = Infinity;
+  for ( let k = 0; k < exact.length; k++ ) {
+    const w = smoothstep(0.55, 0.85, exact[k]);
+    field[k] = (soft[k] * (1 - w)) + (exact[k] * w);
+    low = Math.min(low, field[k]);
+  }
+  // Softening lifts the deepest point off 0: stretch the inside back so it is 0 again (the outline stays at 1)
+  if ( (low > 0) && (low < 0.5) ) {
+    for ( let k = 0; k < field.length; k++ ) if ( field[k] < 1 ) field[k] = (field[k] - low) / (1 - low);
+  }
+  return {size, field, box, centre: {x: round(centre.x), y: round(centre.y)}, depth};
+}
+
+/** The field as texture data: 16 bits a texel in red (high byte) and green (low byte). */
+export function encodeField(f, data=new Uint8Array(f.size * f.size * 4)) {
+  for ( let k = 0; k < f.field.length; k++ ) {
+    const v = Math.round((clamp(f.field[k], 0, FIELD_MAX) / FIELD_MAX) * 65535);
+    data[k * 4] = v >> 8;
+    data[(k * 4) + 1] = v & 255;
+    data[(k * 4) + 2] = 0;
+    data[(k * 4) + 3] = 255;
   }
   return data;
 }
 
-/** Read one direction back from texture data (what the shader does). */
-export function decodeProfile(data, j) {
-  return (((data[j * 4] * 256) + data[(j * 4) + 1]) / 65535) * PROFILE_MAX;
+/** One texel back from texture data (what the shader reads). */
+export function decodeField(data, k) {
+  return (((data[k * 4] * 256) + data[(k * 4) + 1]) / 65535) * FIELD_MAX;
+}
+
+/** The field at any point of the square, between its four nearest texels (as the shader reads it). */
+export function fieldAt(f, x, y) {
+  const N = f.size;
+  const u = clamp((((x - f.box.x0) / (f.box.x1 - f.box.x0)) * N) - 0.5, 0, N - 1);
+  const v = clamp((((y - f.box.y0) / (f.box.y1 - f.box.y0)) * N) - 0.5, 0, N - 1);
+  const i0 = Math.floor(u);
+  const j0 = Math.floor(v);
+  const i1 = Math.min(i0 + 1, N - 1);
+  const j1 = Math.min(j0 + 1, N - 1);
+  const fu = u - i0;
+  const fv = v - j0;
+  const at = (i, j) => f.field[(j * N) + i];
+  const top = at(i0, j0) + ((at(i1, j0) - at(i0, j0)) * fu);
+  const bottom = at(i0, j1) + ((at(i1, j1) - at(i0, j1)) * fu);
+  return top + ((bottom - top) * fv);
+}
+
+/**
+ * Where the field crosses a level (1 is the outline itself, less lies inside it): closed loops of points in the
+ * particle's square, by marching squares over the texel centres (past the square's edge counts as outside, so every
+ * loop closes). An ambiguous cell joins its insides when its middle is inside.
+ * @returns {{x: number, y: number}[][]}
+ */
+export function fieldContours(f, level) {
+  const N = f.size;
+  const val = (i, j) => ((i < 0) || (j < 0) || (i >= N) || (j >= N) ? FIELD_MAX * 2 : f.field[(j * N) + i]);
+  const posX = i => f.box.x0 + (((i + 0.5) / N) * (f.box.x1 - f.box.x0));
+  const posY = j => f.box.y0 + (((j + 0.5) / N) * (f.box.y1 - f.box.y0));
+  // A crossing on the edge between two texels, keyed by that edge
+  const crossing = (i0, j0, i1, j1) => {
+    const a = val(i0, j0);
+    const b = val(i1, j1);
+    const t = Math.abs(b - a) > 1e-9 ? clamp((level - a) / (b - a), 0, 1) : 0.5;
+    return {key: `${i0},${j0},${i1},${j1}`, x: posX(i0) + ((posX(i1) - posX(i0)) * t), y: posY(j0) + ((posY(j1) - posY(j0)) * t)};
+  };
+  const next = new Map();
+  for ( let j = -1; j < N; j++ ) {
+    for ( let i = -1; i < N; i++ ) {
+      // The cell's corners clockwise on screen (y down), and which of them are inside
+      const corners = [[i, j], [i + 1, j], [i + 1, j + 1], [i, j + 1]];
+      const inside = corners.map(([a, b]) => val(a, b) < level);
+      if ( inside.every(Boolean) || !inside.some(Boolean) ) continue;
+      const marks = [];
+      for ( let e = 0; e < 4; e++ ) {
+        const a = corners[e];
+        const b = corners[(e + 1) % 4];
+        if ( inside[e] === inside[(e + 1) % 4] ) continue;
+        // (Keys name an edge the same way from both cells it belongs to)
+        const [p, q] = (a[1] < b[1]) || ((a[1] === b[1]) && (a[0] < b[0])) ? [a, b] : [b, a];
+        marks.push({...crossing(p[0], p[1], q[0], q[1]), exit: inside[e]});
+      }
+      // Each exit (inside to outside, going round the cell) joins an entry: the one that opened its own inside run, or
+      // in a cell with two inside corners facing each other and an inside middle, the next one along
+      const mid = (corners.reduce((sum, [a, b]) => sum + val(a, b), 0) / 4) < level;
+      const joined = (marks.length === 4) && mid;
+      for ( let k = 0; k < marks.length; k++ ) {
+        if ( !marks[k].exit ) continue;
+        const to = joined ? marks[(k + 1) % marks.length] : marks[(k + marks.length - 1) % marks.length];
+        next.set(marks[k].key, {from: marks[k], to});
+      }
+    }
+  }
+  const loops = [];
+  while ( next.size ) {
+    const [startKey] = next.keys();
+    const loop = [];
+    let key = startKey;
+    while ( next.has(key) ) {
+      const seg = next.get(key);
+      next.delete(key);
+      loop.push({x: seg.from.x, y: seg.from.y});
+      key = seg.to.key;
+    }
+    if ( loop.length >= 3 ) loops.push(loop);
+  }
+  return loops;
+}
+
+/* -------------------------------------------- */
+/*  The shape's place in its square             */
+/* -------------------------------------------- */
+
+/** The box round the outline's curve: {x0, y0, x1, y1}. */
+export function outlineBounds(o) {
+  const pts = outlinePoints(o, 12);
+  const xs = pts.map(p => p.x);
+  const ys = pts.map(p => p.y);
+  return {x0: Math.min(...xs), y0: Math.min(...ys), x1: Math.max(...xs), y1: Math.max(...ys)};
+}
+
+/**
+ * The outline centred in its square and grown or shrunk to fill it (its longer side to `margin` of the square). Also
+ * where its middle was and how much it was scaled, so a token can be moved and resized to keep the shape in place.
+ * @returns {{outline: object, centre: {x: number, y: number}, scale: number}}
+ */
+export function fitOutline(o, margin=0.96) {
+  const b = outlineBounds(o);
+  const cx = (b.x0 + b.x1) / 2;
+  const cy = (b.y0 + b.y1) / 2;
+  const half = Math.max(b.x1 - b.x0, b.y1 - b.y0) / 2;
+  const k = half > 1e-6 ? margin / half : 1;
+  return {outline: {nodes: o.nodes.map(n => node((n.x - cx) * k, (n.y - cy) * k, n.smooth))}, centre: {x: cx, y: cy}, scale: k};
 }
 
 /* -------------------------------------------- */

@@ -1,15 +1,11 @@
-// Seals: a rune circle turned into an effect wall in the same look, along a path you can reshape and stretch over a
+// Seals: a rune circle turned into an effect wall in the same look, on Foundry walls you can move to stretch it over a
 // whole room. Its glyph band, the rings either side of it and the star inside become the wall's line and layers.
 
-import {ANIMATOR_ID, DEL, FLAG_PARTICLE, FLAG_WALLS, MODULE_ID} from "./const.js";
+import {DEL, FLAG_PARTICLE, FLAG_WALLS, MODULE_ID, NO_HISTORY} from "./const.js";
 import {normalizePreset} from "./presets.js";
 import {Walls} from "./walls-api.js";
+import {shapeLoops} from "./shape-frame.js";
 import {copies, recreate, remember, removeTokens} from "./undo.js";
-
-const kaa = () => {
-  const api = game.modules.get(ANIMATOR_ID)?.active ? game.modules.get(ANIMATOR_ID).api : null;
-  return (typeof api?.createAnimation === "function") && (typeof api.draw === "function") ? api : null;
-};
 
 /** The middle of a rune circle's glyph band, as a share of its image's radius (see rune() in the shader). */
 const BAND = 0.93;
@@ -36,69 +32,46 @@ export function sealLook(preset, radius) {
 }
 
 /**
- * Where a seal's path goes on the map: the particle's outline (or a circle of eight round points, from the top) at its
- * glyph band, turned and mirrored like its image.
- * @param {TokenDocument} doc
- * @param {object} preset    A normalized particle preset
- * @returns {{x: number, y: number, smooth: number}[]}
+ * Where a seal's walls go: round its glyph band (for a molded circle, the band follows its shape), on the map.
+ * @returns {{points: number[], closed: boolean}[]}
  */
-export function sealNodes(doc, preset) {
-  const grid = doc.parent?.dimensions?.size ?? 100;
-  const c = doc.object?.center ?? {x: doc.x + ((doc.width * grid) / 2), y: doc.y + ((doc.height * grid) / 2)};
-  const R = ((Math.min(doc.width, doc.height) * grid) / 2) * preset.look.size * BAND;
-  const angle = doc.lockRotation ? 0 : (((doc.rotation ?? 0) * Math.PI) / 180);
-  const cos = Math.cos(angle);
-  const sin = Math.sin(angle);
-  const sx = doc.texture?.scaleX || 1;
-  const sy = doc.texture?.scaleY || 1;
-  const src = preset.outline?.nodes ?? Array.from({length: 8}, (_, i) => {
-    const a = (-Math.PI / 2) + ((Math.PI * i) / 4);
-    return {x: Math.cos(a), y: Math.sin(a), smooth: 1};
-  });
-  return src.map(n => {
-    const x = n.x * R * sx;
-    const y = n.y * R * sy;
-    return {x: c.x + (x * cos) - (y * sin), y: c.y + (x * sin) + (y * cos), smooth: n.smooth};
-  });
+export function sealPath(doc, preset) {
+  return shapeLoops(doc, preset.look.size * BAND, {preset}).filter(loop => loop.length >= 3)
+    .map(loop => ({points: [...loop, loop[0]].flatMap(p => [p.x, p.y]), closed: true}));
 }
 
 /**
- * Turn a rune circle into a seal on the same spot: an effect wall along a path (made with the animator) whose points
- * are dragged with the animator's edit tool. The particle goes away; one Ctrl+Z brings it back.
+ * Turn a rune circle into a seal on the same spot: Foundry walls round its glyph band, carrying an effect wall in the
+ * circle's look (move their ends on the Walls layer to stretch it over a room). They stop nothing until you change
+ * their kind. The particle goes away; one Ctrl+Z brings it back.
  * @param {TokenDocument} doc
  * @param {object} [options]
  * @param {object} [options.preset]   The look to use (an unsaved edit), else the particle's own
- * @returns {Promise<object|null>}   The new wall
+ * @returns {Promise<object|null>}   The new effect wall
  */
 export async function particleToSeal(doc, {preset}={}) {
-  const api = kaa();
-  if ( !api ) {
-    ui.notifications.warn("KPE.Warn.WallsNeedAnimator", {localize: true});
-    return null;
-  }
   const data = doc?.getFlag(MODULE_ID, FLAG_PARTICLE);
   if ( !data?.preset ) return null;
   preset = normalizePreset(preset ?? data.preset);
   const scene = doc.parent;
+  const grid = scene.dimensions?.size ?? 100;
   const radius = (Math.min(doc.width, doc.height) / 2) * preset.look.size * BAND;
   const name = preset.name;
-  const nodes = sealNodes(doc, preset);
-  const anim = await api.createAnimation({name: `${name} (seal)`, color: preset.palette[2], tokens: [],
-    steps: [{shape: {type: "path", closed: true, nodes}}]}, {scene});
-  if ( !anim ) return null;
-  const wall = await Walls.create({name, look: sealLook(preset, radius), source: {animId: anim.id}, elevation: doc.elevation ?? 0},
-    {scene, record: false});
+  const built = await Walls.build({name, look: sealLook(preset, radius), elevation: doc.elevation ?? 0}, sealPath(doc, preset),
+    {scene, blocks: "none", tolerance: grid * 0.04, record: false});
+  if ( !built ) return null;
   const before = copies([doc]);
   await removeTokens(scene, [doc.id]);
   remember(game.i18n.format("KPE.Undo.Seal", {name}), async () => {
-    await scene.update({flags: {[MODULE_ID]: {[FLAG_WALLS]: {[wall.id]: DEL()}}}});
-    if ( api.getAnimation(anim.id, scene) ) await api.deleteAnimation(anim.id, {scene});
+    const live = built.walls.filter(id => scene.walls.has(id));
+    if ( live.length ) await scene.deleteEmbeddedDocuments("Wall", live, {[NO_HISTORY]: true});
+    await scene.update({flags: {[MODULE_ID]: {[FLAG_WALLS]: {[built.wall.id]: DEL()}}}});
     await recreate(scene, before);
   }, scene);
-  // Straight to reshaping it
+  // Its walls, picked: drag their ends to reshape it
   if ( scene === canvas.scene ) {
-    api.draw(anim.id, "edit");
+    Walls.select(built.wall.id);
     ui.notifications.info("KPE.Info.Sealed", {localize: true});
   }
-  return wall;
+  return built.wall;
 }

@@ -19,6 +19,9 @@ export const FLAG_EMITTERS = "emitters";
 /** Scene flag: effect walls ({[id]: wall}). */
 export const FLAG_WALLS = "walls";
 
+/** Wall flag: this Foundry wall carries an effect wall ({id, order}: the effect, and its place among that effect's walls). */
+export const FLAG_WALL_EFFECT = "wallEffect";
+
 /** Scene flag: animator animations made for casts ({[castId]: animId}), deleted when the cast is over. */
 export const FLAG_CASTS = "casts";
 

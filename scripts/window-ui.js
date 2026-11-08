@@ -1,68 +1,17 @@
-// What the module's windows share: they step aside while you work on the map (collapsed to their title bar, back when
-// you are done), they remember their size and place, and they never redraw under an open dropdown.
-
-import {ANIMATOR_ID, HUB_ID} from "./const.js";
+// What the module's windows share: they close when you go to work on the map (placing a particle, an emitter, a cast,
+// drawing walls), they remember their size and place, and they never redraw under an open dropdown.
 
 /* -------------------------------------------- */
 /*  Out of the way while you work on the map    */
 /* -------------------------------------------- */
 
-/** Windows collapsed for a piece of map work (a map tool's name, or "draw:<animation id>"), and their collapsing. */
-const collapsed = new Map();
-
-/** Collapse a window to its title bar while some map work goes on (see restoreFor). */
-export function collapseFor(key, app) {
-  if ( !app?.rendered || app.minimized || (app.options?.window?.minimizable === false) ) return;
-  if ( !collapsed.has(key) ) collapsed.set(key, new Map());
-  collapsed.get(key).set(app, Promise.resolve(app.minimize()).catch(() => null));
-}
-
-/** The map work is done: bring its windows back (once they have finished collapsing). */
-export async function restoreFor(key) {
-  const apps = collapsed.get(key);
-  collapsed.delete(key);
-  for ( const [app, collapsing] of apps ?? [] ) {
-    await collapsing;
-    if ( app.rendered && app.minimized ) await app.maximize();
-  }
-}
-
-/** The map work a window is collapsed for, if any. */
-export function collapsedFor(app) {
-  for ( const [key, apps] of collapsed ) if ( apps.has(app) ) return key;
-  return null;
-}
-
 /**
- * Collapse a window while a path is drawn for a new effect wall: it comes back once the path has a shape (or is gone).
- * @param {ApplicationV2} app
- * @param {string} animId     The animator animation being drawn
+ * Close a window as you go to work on the map: the whole map is free. It keeps what you were doing (unsaved edits
+ * included) for when you open it again from the controls.
  */
-export function collapseUntilDrawn(app, animId) {
-  const key = `draw:${animId}`;
-  collapseFor(key, app);
-  if ( !collapsed.has(key) ) return;
-  const id = Hooks.on("updateScene", () => {
-    const anim = game.modules.get(ANIMATOR_ID)?.api?.getAnimation?.(animId);
-    if ( anim && !anim.steps?.length ) return;
-    Hooks.off("updateScene", id);
-    restoreFor(key);
-  });
-}
-
-/**
- * Escape while a window is collapsed for map work: end that work and bring the window back (Foundry would close it).
- * @returns {boolean}   Whether there was such work
- */
-export function finishMapWork(app) {
-  const key = collapsedFor(app);
-  if ( !key ) return false;
-  // A map tool ends by switching back to the selection tool (the tool brings its windows back as it is put away)
-  if ( !key.startsWith("draw:") && game.modules.get(HUB_ID)?.api?.layer?.tool?.name === key ) {
-    game.modules.get(HUB_ID).api.activateTool("kfpSelect");
-  }
-  restoreFor(key);
-  return true;
+export function closeForMapWork(app) {
+  if ( !app?.rendered ) return;
+  Promise.resolve(app.close({mapWork: true})).catch(() => null);
 }
 
 /* -------------------------------------------- */

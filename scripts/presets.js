@@ -56,6 +56,15 @@ export const LOOK_FIELDS = {
   alpha: {label: "Opacity", min: 0.05, max: 1, step: 0.01}
 };
 
+/** Where a particle is drawn: behind the other tokens (the default) or in front of them. */
+export const TOKEN_LAYERS = {below: "Behind tokens", above: "In front of tokens"};
+
+/** When players see a particle: whenever any part of it is in view, or always (through walls and the fog). */
+export const TOKEN_SEEN = {view: "When any part of it is in view", always: "Always, even through walls and fog"};
+
+/** What a particle stops, with real walls round its edge. */
+export const OBSTACLES = {none: "Nothing (just an effect)", move: "Movement", sight: "Sight and light", all: "Movement, sight and light"};
+
 /** Token defaults per kind: size in grid squares, whether the art turns with the token, and light. */
 const TOKEN_DEFAULTS = {
   orb: {size: 0.6, lockRotation: true, light: 2},
@@ -97,6 +106,9 @@ export function normalizePreset(p={}) {
     token: {
       size: clamp(num(p.token?.size, td.size), 0.1, 100),
       lockRotation: typeof p.token?.lockRotation === "boolean" ? p.token.lockRotation : td.lockRotation,
+      layer: p.token?.layer in TOKEN_LAYERS ? p.token.layer : "below",
+      seen: p.token?.seen in TOKEN_SEEN ? p.token.seen : "view",
+      obstacle: p.token?.obstacle in OBSTACLES ? p.token.obstacle : "none",
       light: {
         radius: clamp(num(light.radius, td.light), 0, 60),
         intensity: clamp(num(light.intensity, 0.5), 0, 1),

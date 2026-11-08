@@ -106,6 +106,15 @@
         <h4 class="kfp-subhead">As a token</h4>
         <div class="kfp-field"><label>Size (squares)</label><input type="number" name="token.size" min="0.1" max="100" step="0.05" value="{{editor.token.size}}"></div>
         <div class="kfp-field"><label>Keep upright</label><label class="kpe-check"><input type="checkbox" name="token.lockRotation" {{#if editor.token.lockRotation}}checked{{/if}}> the image doesn't turn with the token</label></div>
+        <div class="kfp-field"><label>Drawn</label>
+          <select name="token.layer">{{#each editor.layers}}<option value="{{value}}" {{#if selected}}selected{{/if}}>{{label}}</option>{{/each}}</select>
+        </div>
+        <div class="kfp-field"><label>Players see it</label>
+          <select name="token.seen" data-tooltip="Always: drawn over walls and the fog of war, so it shows even where nobody can see">{{#each editor.seen}}<option value="{{value}}" {{#if selected}}selected{{/if}}>{{label}}</option>{{/each}}</select>
+        </div>
+        <div class="kfp-field"><label>Obstacle, stops</label>
+          <select name="token.obstacle" data-tooltip="Real walls round its edge (kept in step as it moves, grows or changes shape)">{{#each editor.obstacles}}<option value="{{value}}" {{#if selected}}selected{{/if}}>{{label}}</option>{{/each}}</select>
+        </div>
         <div class="kfp-field"><label>Light radius (sq)</label><input type="number" name="token.light.radius" min="0" max="60" step="0.5" value="{{editor.token.light.radius}}"></div>
         <div class="kfp-field"><label>Light strength</label>
           <div class="kfp-range"><input type="range" name="token.light.intensity" min="0" max="1" step="0.05" value="{{editor.token.light.intensity}}"><output>{{editor.token.light.intensity}}</output></div>
@@ -146,16 +155,14 @@
         {{/if}}
 
         {{#if editor.walls}}
+        {{#if isGM}}
         <div class="kpe-actions">
-          {{#if editor.animator}}
-          <select name="wallTool" data-tooltip="Draw with">{{#each editor.tools}}<option value="{{value}}" {{#if selected}}selected{{/if}}>{{label}}</option>{{/each}}</select>
-          <button type="button" class="kfp-btn kfp-primary" data-action="drawWall" data-tooltip="Draw a wall in this style on the map"><i class="fa-solid fa-pen-nib" inert></i> Draw on map</button>
-          {{/if}}
+          <select name="wallTool" data-tooltip="Draw with Foundry's wall tool (any kind of wall: walls, doors, windows…), or drag a shape">{{#each editor.tools}}<option value="{{value}}" {{#if selected}}selected{{/if}}>{{label}}</option>{{/each}}</select>
+          <button type="button" class="kfp-btn kfp-primary" data-action="drawWall" data-tooltip="Draw walls with this effect on the map (real Foundry walls)"><i class="fa-solid fa-pen-nib" inert></i> Draw walls</button>
+          <button type="button" class="kfp-btn" data-action="applyWall" data-tooltip="Put this effect on the walls selected on the Walls layer (any kind: walls, doors, windows, invisible walls)"><i class="fa-solid fa-wand-magic-sparkles" inert></i> On selected walls</button>
           <button type="button" class="kfp-btn" data-action="openWalls" data-tooltip="Every effect wall on this scene"><i class="fa-solid fa-road-barrier" inert></i> Scene walls</button>
         </div>
-        {{#unless editor.animator}}
-        <p class="kfp-hint"><i class="fa-solid fa-triangle-exclamation" inert></i> Effect walls follow paths drawn with Kostis's Actual Animator: enable it to draw them.</p>
-        {{/unless}}
+        {{/if}}
         {{> "modules/kostis-particle-effects/templates/wall-editor.hbs" w=editor.w}}
         {{/if}}
 

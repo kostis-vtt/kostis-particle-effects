@@ -60,6 +60,8 @@ uniform float uRevSpan;
 uniform float uTaper;
 uniform float uFront;
 uniform float uBack;
+uniform float uPulse;
+uniform float uPulseRate;
 
 float sq(float x) {
   return x * x;
@@ -338,9 +340,12 @@ void main() {
   float flare = (1.0 - whole) * uFront * exp(-sq(headD / feather)) * step(-feather, d) * step(d, span + feather);
   c.rgb += ramp(1.0) * flare * 0.6 * c.a;
 
+  // Pulse: the whole wall dims and swells back, in time
+  float pulse = 1.0 - uPulse * 0.75 * (0.5 - 0.5 * cos(uTime * uPulseRate * 6.28318531));
+
   // Fade out to nothing at the outer edge of the mesh
   float outer = 1.0 - smoothstep(uPad * 0.8, uPad, abs(b));
-  gl_FragColor = clamp(c * m * outer * uIntensity, 0.0, 1.0) * uAlpha;
+  gl_FragColor = clamp(c * m * outer * uIntensity * pulse, 0.0, 1.0) * uAlpha;
 }`;
 
 /** "#rrggbb" → [r, g, b] in 0..1 */
@@ -352,7 +357,7 @@ function rgb(hex) {
 
 /**
  * Uniforms for a wall look.
- * @param {object} look      {style, palette, width (px), scale, speed, intensity, glow, alpha, seed}
+ * @param {object} look      {style, palette, width (px), scale, speed, intensity, glow, alpha, seed, pulse, pulseRate}
  * @param {object} reveal    {a, span, alpha, taper, front, back} from revealWindow
  * @param {object} track     {length, closed}
  * @param {number} time      Seconds
@@ -380,6 +385,8 @@ export function lineUniforms(look, reveal, track, time=0) {
     uRevSpan: reveal?.span ?? track.length,
     uTaper: reveal?.taper ?? 0,
     uFront: reveal?.front ?? 0,
-    uBack: reveal?.back ? 1 : 0
+    uBack: reveal?.back ? 1 : 0,
+    uPulse: look.pulse ?? 0,
+    uPulseRate: look.pulseRate ?? 0.5
   };
 }

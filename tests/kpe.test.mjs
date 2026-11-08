@@ -169,7 +169,7 @@ globalThis.foundry = {
         render() { this.rendered = true; return this; }
         async minimize() { this.minimized = true; } async maximize() { this.minimized = false; }
         setPosition(p = {}) { Object.assign(this.position, p); return this.position; }
-        async close() { this.rendered = false; return this; }
+        async close(options = {}) { this.rendered = false; this._onClose(options); return this; }
         _onClose() {} async _onRender() {} async _onFirstRender() {} bringToFront() {}
       },
       HandlebarsApplicationMixin: B => class extends B {},
@@ -252,6 +252,18 @@ class TokenObj {
   get h() { return this.document.height * 100; }
   get bounds() { const d = this.document; return {contains: (x, y) => (x >= d.x) && (x <= d.x + this.w) && (y >= d.y) && (y <= d.y + this.h)}; }
 }
+/** A stand-in for a WallDocument (preCreate/create/update/delete hooks like Foundry's). */
+class WallDoc {
+  constructor(scene, data) {
+    this.documentName = "Wall"; this.parent = scene; this.id = data._id ?? `wall${++idn}`;
+    Object.assign(this, {door: 0, ds: 0, move: 20, sight: 20, light: 20, sound: 20, flags: {}}, clone(data));
+    this.object = {document: this, control: () => { if ( !canvas.walls.controlled.includes(this.object) ) canvas.walls.controlled.push(this.object); }};
+  }
+  getFlag(scope, key) { return this.flags?.[scope]?.[key]; }
+  updateSource(changes) { applyOps(this, expand(changes)); }
+  toObject() { const {parent, object, documentName, id, ...rest} = this; return {...clone(rest), _id: id}; }
+  async update(changes, options = {}) { return this.parent.updateEmbeddedDocuments("Wall", [{_id: this.id, ...changes}], options); }
+}
 const sceneOps = [];
 class SceneDoc {
   constructor(id) { this.id = id; this.documentName = "Scene"; this.flags = {}; this.tokens = new Collection(); this.walls = new Collection(); this.dimensions = {size: 100, distance: 5}; }
@@ -260,8 +272,13 @@ class SceneDoc {
   async createEmbeddedDocuments(type, data, options = {}) {
     sceneOps.push({op: "create", options, type});
     if ( type === "Wall" ) {
-      const made = data.map(d => ({...clone(d), id: d._id ?? `wall${++idn}`, documentName: "Wall", getFlag(sc, k) { return this.flags?.[sc]?.[k]; }}));
-      for ( const w of made ) this.walls.set(w.id, w);
+      // Like Foundry: every wall of a batch is prepared (preCreate) before any of them exists
+      const made = data.map(d => new WallDoc(this, d));
+      made.forEach((w, i) => Hooks.callAll("preCreateWall", w, data[i], options, game.user.id));
+      for ( const w of made ) {
+        this.walls.set(w.id, w);
+        Hooks.callAll("createWall", w, options, game.user.id);
+      }
       return made;
     }
     const docs = data.map(d => new TokenDoc(this, d));
@@ -269,7 +286,18 @@ class SceneDoc {
     return docs;
   }
   async updateEmbeddedDocuments(type, updates, options = {}) {
-    sceneOps.push({op: "update", options});
+    sceneOps.push({op: "update", options, type});
+    if ( type === "Wall" ) {
+      for ( const u of updates ) {
+        const w = this.walls.get(u._id);
+        if ( !w ) continue;
+        const {_id, ...rest} = u;
+        const ex = expand(rest);
+        applyOps(w, ex);
+        Hooks.callAll("updateWall", w, ex, options, game.user.id);
+      }
+      return;
+    }
     for ( const u of updates ) {
       const d = this.tokens.get(u._id);
       if ( !d ) continue;
@@ -284,7 +312,12 @@ class SceneDoc {
   async deleteEmbeddedDocuments(type, ids, options = {}) {
     sceneOps.push({op: "delete", options, ids, type});
     if ( type === "Wall" ) {
-      for ( const id of ids ) this.walls.delete(id);
+      for ( const id of ids ) {
+        const w = this.walls.get(id);
+        if ( !w ) continue;
+        this.walls.delete(id);
+        Hooks.callAll("deleteWall", w, options, game.user.id);
+      }
       return;
     }
     // Like Foundry: the documents leave the collection and deleteToken fires, then the canvas objects are destroyed
@@ -345,6 +378,7 @@ globalThis.canvas = {
   ready: true, scene, dimensions: {size: 100, distance: 5},
   app: {renderer, ticker: {add: (fn, ctx) => tickerFns.push({fn, ctx}), remove: fn => { const i = tickerFns.findIndex(t => t.fn === fn); if ( i >= 0 ) tickerFns.splice(i, 1); }}},
   tokens: {placeables: [], controlled: [], get: id => canvas.tokens.placeables.find(t => t.id === id)},
+  walls: {controlled: [], active: false, activate() { this.active = true; }, releaseAll() { this.controlled = []; }},
   primary: new Display(),
   grid: {getSnappedPoint: p => ({x: Math.round(p.x / 100) * 100 + 50, y: Math.round(p.y / 100) * 100 + 50})},
   stage: {pivot: {x: 500, y: 500}, scale: {x: 1, y: 1}}
@@ -1009,15 +1043,45 @@ ok(!scene.tokens.some(t => t.getFlag(MOD, "particle")) && !hero.getFlag(MOD, "au
     "outlines are cleaned: points kept inside the square, junk dropped");
   const shapeNames = Object.keys(O.OUTLINE_SHAPES);
   ok(shapeNames.every(k => O.normalizeOutline(O.outlineShape(k, {seed: 3}))?.nodes.length >= 3), `every starting shape is a valid outline (${shapeNames.length})`);
-  const circ = O.radialProfile(O.outlineShape("circle"));
-  ok(circ.length === O.PROFILE_SIZE && circ.every(r => Math.abs(r - 0.97) < 0.02), "the starting circle reaches as far all the way round");
-  const sqProfile = O.radialProfile(O.outlineShape("square"));
-  const reachAt = deg => sqProfile[Math.floor(((((deg * Math.PI) / 180) + Math.PI) / (2 * Math.PI)) * O.PROFILE_SIZE)];
-  ok(Math.abs(reachAt(0) - 0.9) < 0.01 && Math.abs(reachAt(45) - (0.9 * Math.SQRT2)) < 0.04 && Math.abs(reachAt(-90) - 0.9) < 0.01,
-    "a square reaches its sides straight out and its corners on the diagonals");
-  ok(O.radialProfile(null).every(r => r === 1), "no outline is the plain circle");
-  const enc = O.encodeProfile(sqProfile);
-  ok([...sqProfile].every((r, j) => Math.abs(O.decodeProfile(enc, j) - r) < 1e-4), "the outline survives the trip to the shader (16 bits a direction)");
+  // The distance field: each point's depth inside the outline is the radius the look sees there
+  const circField = O.shapeField(O.outlineShape("circle"));
+  let circErr = 0;
+  for ( const [x, y] of [[0.5, 0], [0, -0.7], [-0.3, 0.3], [0.62, 0.5], [0.95, 0], [0, 0.97]] ) circErr = Math.max(circErr, Math.abs(O.fieldAt(circField, x, y) - (Math.hypot(x, y) / 0.97)));
+  ok(circField.size === O.FIELD_SIZE && circErr < 0.05 && circField.centre.x === 0 && circField.centre.y === 0,
+    `a molded circle looks like the plain one: radius = distance from the middle (off by ${circErr.toFixed(3)})`);
+  const sqField = O.shapeField(O.outlineShape("square"));
+  ok(Math.abs(O.fieldAt(sqField, 0.9, 0) - 1) < 0.03 && Math.abs(O.fieldAt(sqField, 0.9, 0.9) - 1) < 0.05 && O.fieldAt(sqField, 0, 0) < 0.02
+    && O.fieldAt(sqField, 0.99, 0.99) > 1, "a square's sides and corners are the look's edge, its middle the look's middle");
+  ok(O.shapeField(null) === null, "no outline is the plain circle");
+  const enc = O.encodeField(sqField);
+  ok([...sqField.field].every((r, k) => Math.abs(O.decodeField(enc, k) - Math.min(O.FIELD_MAX, Math.max(0, r))) < 1e-4),
+    "the field survives the trip to the shader (16 bits a texel)");
+  // Any shape: a ring cut in half (an arch) has its middle outside it, under the arch
+  const band = O.outlineShape("band");
+  const bandField = O.shapeField(band);
+  const bandPts = O.outlinePoints(band, 12);
+  ok(!O.insidePoints(bandPts, bandField.centre) && O.fieldAt(bandField, 0, 0) > 1 && O.fieldAt(bandField, 0, -0.28) < 0.15
+    && O.fieldAt(bandField, -0.714, 0.22) < 0.15, "an arch band: inside along the band, outside under the arch (the old radius-per-direction molding filled it in)");
+  ok(bandPts.every(p => Math.abs(O.fieldAt(bandField, p.x, p.y) - 1) < 0.08), "the band's whole outline is the look's edge");
+  const loops = O.fieldContours(bandField, 0.7);
+  ok(loops.length === 1 && loops[0].every(p => O.insidePoints(bandPts, p)), "a level inside the band is one loop, inside it");
+  const twoBlobs = O.normalizeOutline({nodes: [{x: -0.95, y: -0.3}, {x: -0.2, y: -0.3}, {x: -0.2, y: -0.08}, {x: 0.2, y: -0.08}, {x: 0.2, y: -0.3},
+    {x: 0.95, y: -0.3}, {x: 0.95, y: 0.3}, {x: 0.2, y: 0.3}, {x: 0.2, y: 0.08}, {x: -0.2, y: 0.08}, {x: -0.2, y: 0.3}, {x: -0.95, y: 0.3}]});
+  ok(O.fieldContours(O.shapeField(twoBlobs), 0.6).length === 2, "a dumbbell's deep parts are two loops (its waist is thin)");
+  // The field covers the shape's own box: a small shape gets as many texels as a big one
+  const tiny = O.normalizeOutline({nodes: O.outlineShape("circle").nodes.map(n => ({...n, x: (n.x * 0.15) + 0.6, y: (n.y * 0.15) - 0.6}))});
+  const tinyField = O.shapeField(tiny);
+  ok(O.outlinePoints(tiny, 8).every(p => Math.abs(O.fieldAt(tinyField, p.x, p.y) - 1) < 0.06) && (O.fieldAt(tinyField, 0.6, -0.6) < 0.05)
+    && (O.fieldAt(tinyField, -0.9, 0.9) > 1), "a small shape off in a corner of its square is drawn as sharply as a big one");
+  for ( const name of ["half", "band", "crescent"] ) {
+    const b = O.outlineBounds(O.outlineShape(name));
+    ok(Math.abs(b.x0 + b.x1) < 0.02 && Math.abs(b.y0 + b.y1) < 0.02, `the ${name} shape starts centred in its square`);
+  }
+  const off = O.normalizeOutline({nodes: O.outlineShape("half").nodes.map(n => ({...n, x: n.x * 0.5, y: (n.y * 0.5) + 0.45}))});
+  const fit = O.fitOutline(off);
+  const fb = O.outlineBounds(fit.outline);
+  ok(Math.abs(fit.centre.y - 0.45) < 0.01 && Math.abs(fit.scale - 2) < 0.02 && Math.abs(fb.x1 - 0.96) < 0.01 && Math.abs(fb.y0 + fb.y1) < 0.01,
+    "fitting a shape centres it and fills the square (and says how it moved and grew)");
   // Editing
   const square = O.outlineShape("square");
   const edge = O.nearestOnOutline(square, {x: 0, y: -1.2});
@@ -1052,15 +1116,19 @@ ok(!scene.tokens.some(t => t.getFlag(MOD, "particle")) && !hero.getFlag(MOD, "au
   ok(visualKey(normalizePreset(holy)) === JSON.stringify([holy.kind, holy.palette, holy.seed, holy.look, holy.res]) && visualKey(molded) !== visualKey(normalizePreset(holy)),
     "a molded look gets images of its own; plain looks keep the ones they had");
   const {createParticleMesh, updateParticleMesh} = await imp("shader.js");
-  ok(/uniform sampler2D uProfile;/.test(FRAGMENT) && /p0 \/ max\(outlineRadius\(p0\), 0\.02\)/.test(FRAGMENT), "the shader stretches space to the outline");
+  ok(/uniform sampler2D uField;/.test(FRAGMENT) && /uMolded > 0\.5 \? molded\(p0\) : p0/.test(FRAGMENT) && /d \* \(fieldAt\(p0\) \/ len\)/.test(FRAGMENT),
+    "the shader reads each point's radius from the field, in its direction from the shape's middle");
   const mesh = createParticleMesh(molded, 64);
-  const prof = mesh.shader.uniforms.uProfile;
-  ok(mesh.shader.uniforms.uMolded === 1 && prof && (prof.width === O.PROFILE_SIZE) && (prof.options.scaleMode === PIXI.SCALE_MODES.NEAREST)
-    && (prof.options.mipmap === PIXI.MIPMAP_MODES.OFF) && Math.abs(O.decodeProfile(prof.data, 0) - O.radialProfile(molded.outline)[0]) < 1e-4,
-  "the mesh hands the outline to the shader (exact texels, no mipmaps)");
+  const prof = mesh.shader.uniforms.uField;
+  const sq = O.shapeField(molded.outline);
+  ok(mesh.shader.uniforms.uMolded === 1 && prof && (prof.width === O.FIELD_SIZE) && (prof.height === O.FIELD_SIZE)
+    && (prof.options.scaleMode === PIXI.SCALE_MODES.NEAREST) && (prof.options.mipmap === PIXI.MIPMAP_MODES.OFF)
+    && Math.abs(O.decodeField(prof.data, 100) - Math.min(O.FIELD_MAX, sq.field[100])) < 1e-4
+    && mesh.shader.uniforms.uCentre[0] === sq.centre.x && mesh.shader.uniforms.uCentre[1] === sq.centre.y,
+  "the mesh hands the field and the shape's middle to the shader (exact texels, no mipmaps)");
   const uploadsBefore = prof.uploads;
   updateParticleMesh(mesh, {...molded, outline: O.outlineShape("star")});
-  ok(mesh.shader.uniforms.uProfile === prof && prof.uploads === uploadsBefore + 1, "a new outline is written into the same texture");
+  ok(mesh.shader.uniforms.uField === prof && prof.uploads === uploadsBefore + 1, "a new outline is written into the same texture");
   updateParticleMesh(mesh, {...molded, outline: O.outlineShape("star")});
   ok(prof.uploads === uploadsBefore + 1, "(only when it changed)");
   updateParticleMesh(mesh, normalizePreset(holy));
@@ -1199,12 +1267,12 @@ ok(!scene.tokens.some(t => t.getFlag(MOD, "particle")) && !hero.getFlag(MOD, "au
   H.click({}, {x: 1500, y: 1500});
   ok(MoldTool.target?.id === sealId, "clicking a particle picks it for molding");
   const gfx = overlay.children[0];
-  ok(gfx && gfx.ops.filter(o => o[0] === "circle").length === 8, "its outline's points are drawn on the map");
+  ok(gfx && gfx.ops.filter(o => o[0] === "circle").length === 10, "its outline's points are drawn on the map (and its centre, a cross in a ring)");
   // The seal is 2 squares (200 px) at 1400..1600: its right-hand point is at (1597, 1500)
   kfp.history.clear();
   H.dragStart({}, {x: 1597, y: 1500});
   H.dragMove({}, {x: 1590, y: 1590});
-  ok(ParticleTokens.previewing.includes(sealId) && gfx.ops.filter(o => o[0] === "circle").length === 8, "dragging a point shows the new shape at once");
+  ok(ParticleTokens.previewing.includes(sealId) && gfx.ops.filter(o => o[0] === "circle").length === 10, "dragging a point shows the new shape at once");
   await H.dragDrop({}, {x: 1590, y: 1590});
   let mo = normalizePreset(scene.tokens.get(sealId).flags[MOD].particle.preset).outline;
   ok(mo && Math.abs(mo.nodes[2].x - 0.9) < 1e-6 && Math.abs(mo.nodes[2].y - 0.9) < 1e-6 && kfp.history.peek()?.label.startsWith("KPE.Undo.Mold ")
@@ -1667,32 +1735,39 @@ const kaaApi = () => modules[KAA].api;
   ok(kaaAnims.get(roomAnim.id).smooth === undefined, "and Ctrl+Z puts the path back");
   wm._onClose({});
 
-  // A rune circle becomes a seal on the same spot, along a path to reshape
+  // A rune circle becomes a seal on the same spot: Foundry walls round its glyph band, carrying the effect
   const {particleToSeal, sealLook} = await imp("seal.js");
+  const {wallsOf, trackOf} = await imp("effect-walls.js");
   const circleId = (await api.spawn("Holy seal", {x: 2000, y: 2000}))[0];
   const circleDoc = scene.tokens.get(circleId);
   const look = normalizePreset(circleDoc.flags[MOD].particle.preset);
   kfp.history.clear();
-  draws.length = 0;
+  const wallsBefore = scene.walls.size;
   const made = await particleToSeal(circleDoc);
-  const anim = kaaAnims.get(made?.source.animId);
+  const carriers = wallsOf(made?.id, scene);
   const R = 100 * look.look.size * 0.93;
-  const nodes = anim?.steps[0].shape.nodes ?? [];
-  ok(made && !scene.tokens.has(circleId) && sceneWalls(scene).some(w => w.id === made.id), "Make it a seal replaces the particle with a seal");
-  ok(anim.steps[0].shape.type === "path" && anim.steps[0].shape.closed && nodes.length === 8 && Math.abs(nodes[0].x - 2000) < 1e-6 && Math.abs(nodes[0].y - (2000 - R)) < 1e-6
-    && nodes.every(n => Math.abs(Math.hypot(n.x - 2000, n.y - 2000) - R) < 1e-6), "on a path round its glyph band, ready to reshape");
+  ok(made && !scene.tokens.has(circleId) && sceneWalls(scene).some(w => w.id === made.id) && (made.source.kind === "walls"),
+    "Make it a seal replaces the particle with a seal on Foundry walls (no animator needed)");
+  const ends = carriers.flatMap(w => [[w.c[0], w.c[1]], [w.c[2], w.c[3]]]);
+  ok(carriers.length >= 8 && ends.every(([x, y]) => Math.abs(Math.hypot(x - 2000, y - 2000) - R) < 3) && carriers.every(w => (w.move === 0) && (w.sight === 0)),
+    `its ${carriers.length} walls go round its glyph band, and stop nothing until you change them`);
+  ok(trackOf(made, scene)?.track.closed, "they join into one loop");
+  ok(canvas.walls.active && canvas.walls.controlled.length === carriers.length, "its walls are selected, ready to move");
   const star = made.look.layers.find(l => l.kind === "star");
   ok(made.look.style === "runes" && made.look.palette.join() === look.palette.join() && star?.points === Math.round(look.look.shape) && star.step === 2,
     "in its look: its colours, its glyphs and its star");
-  ok(draws.some(d => (d.id === anim.id) && (d.tool === "edit")) && kfp.history.peek()?.label.startsWith("KPE.Undo.Seal"), "the path opens for reshaping; one undo step");
+  ok(kfp.history.peek()?.label.startsWith("KPE.Undo.Seal"), "one undo step");
   await kfp.history.undo();
-  ok(scene.tokens.has(circleId) && !sceneWalls(scene).some(w => w.id === made.id) && !kaaAnims.has(anim.id), "Ctrl+Z brings the rune circle back");
+  ok(scene.tokens.has(circleId) && !sceneWalls(scene).some(w => w.id === made.id) && (scene.walls.size === wallsBefore),
+    "Ctrl+Z brings the rune circle back and takes its walls away");
   // A molded circle keeps its shape as a seal
   const O = await imp("outline.js");
   const sqSeal = await particleToSeal(scene.tokens.get(circleId), {preset: {...look, outline: O.outlineShape("square")}});
-  const sqNodes = kaaAnims.get(sqSeal.source.animId).steps[0].shape.nodes;
-  ok(sqNodes.length === 4 && Math.abs(sqNodes[0].x - (2000 - (0.9 * R))) < 1e-6 && Math.abs(sqNodes[0].y - (2000 - (0.9 * R))) < 1e-6 && sqNodes.every(n => n.smooth === 0),
+  const sqEnds = wallsOf(sqSeal.id, scene).flatMap(w => [[w.c[0] - 2000, w.c[1] - 2000], [w.c[2] - 2000, w.c[3] - 2000]]);
+  const cheb = sqEnds.map(([x, y]) => Math.max(Math.abs(x), Math.abs(y)));
+  ok(sqEnds.length >= 8 && (Math.max(...cheb) - Math.min(...cheb) < 8) && sqEnds.some(([x, y]) => Math.abs(Math.abs(x) - Math.abs(y)) < 6),
     "a molded circle's seal keeps its outline (a square stays a square)");
+  await kfp.history.undo();
   ok(sealLook(normalizePreset({kind: "rune", look: {shape: 3}}), 2).layers.find(l => l.kind === "star").step === 1, "a three-sided circle's star is a triangle");
   // The manager offers it for rune circles only
   const {ParticleManager} = await imp("manager.js");
@@ -1759,46 +1834,30 @@ const kaaApi = () => modules[KAA].api;
   ok(JSON.parse(store["kostis-windows"])["kpe-studio"].width === 700, "a resized window remembers its new size");
   studio._onClose({});
   ok(JSON.parse(store["kostis-windows"])["kpe-studio"].width === 700, "(also when it closes)");
-  // Out of the way while placing on the map: back when the tool is put away, or with Escape
+  // Placing on the map closes the window (the whole map is free)
   const st = ParticleStudio.open();
+  st.rendered = true;
   ParticleStudio.DEFAULT_OPTIONS.actions.switchTab.call(st, {}, {dataset: {tab: "particles"}});
   ParticleStudio.DEFAULT_OPTIONS.actions.spawnOnMap.call(st);
   await flush();
-  ok(st.minimized && win.collapsedFor(st) === "kpePlace", "Place on map tucks the studio away");
-  await Registry.tools.get("kpePlace").canvas.deactivate();
-  await flush();
-  ok(!st.minimized && !win.collapsedFor(st), "picking another tool brings it back");
-  ParticleStudio.DEFAULT_OPTIONS.actions.spawnOnMap.call(st);
-  await flush();
-  const kept = await st.close({closeKey: true});
-  await flush();
-  ok(kept === st && st.rendered && !st.minimized, "Escape while placing brings the studio back instead of closing it");
-  await st.close({closeKey: true});
-  ok(!st.rendered, "(Escape closes it as usual otherwise)");
+  ok(!st.rendered && !st.minimized, "Place on map closes the studio");
+  ok(ParticleStudio.instance === st && ParticleStudio.open() === st, "and it opens again as it was (unsaved edits too)");
   st._onClose({});
+  manager.rendered = true;
   ParticleManager.DEFAULT_OPTIONS.actions.placeNew.call(manager);
   await flush();
-  ok(manager.minimized, "the manager's Place steps aside too");
-  await Registry.tools.get("kpePlace").canvas.deactivate();
-  await flush();
-  ok(!manager.minimized, "(and comes back)");
+  ok(!manager.rendered, "the manager's Place closes it too");
   manager._onClose({});
-  // Drawing a new wall: tucked away until its path has a shape
+  // Drawing walls with an effect: the manager closes and the map tool takes over
   const wm = WallManager.open();
   wm.render = function() { return this; };
   wm.rendered = true;
   await WallManager.DEFAULT_OPTIONS.actions.drawNew.call(wm);
   await flush();
-  const drawnId = [...kaaAnims.keys()].at(-1);
-  ok(wm.minimized && !kaaAnims.get(drawnId).steps.length, "Draw tucks the walls manager away while the path is drawn");
-  Hooks.callAll("updateScene", scene, {});
-  await flush();
-  ok(wm.minimized, "(not yet: the path has no shape)");
-  kaaAnims.get(drawnId).steps = [{id: "s0", enabled: true, shape: {type: "ellipse", cx: 0, cy: 0, rx: 100, ry: 100}}];
-  Hooks.callAll("updateScene", scene, {});
-  await flush();
-  ok(!wm.minimized, "and brings it back once the path is drawn");
-  await api.walls.remove(sceneWalls(scene).find(w => w.source.animId === drawnId)?.id, {withPath: true});
+  ok(!wm.rendered, "Draw walls closes the walls manager");
+  const {WallPainter} = await imp("wall-tools.js");
+  ok(WallPainter.armed?.preset.id === "builtin-wall-of-fire", "and paints its effect on the walls drawn next with Foundry's wall tool");
+  WallPainter.disarm();
   wm._onClose({});
   // Never redraw under an open dropdown
   const redraws = [];
@@ -1815,6 +1874,299 @@ const kaaApi = () => modules[KAA].api;
   on.change({target: dropdown});
   ok(!guard.hold() && (redraws.length === 1), "(choosing closes it: the window redraws for the change itself)");
   delete globalThis.localStorage;
+}
+
+/* ---------------- Centre, drawing order, seen through walls, obstacles ---------------- */
+{
+  const O = await imp("outline.js");
+  const {pivotUpdate, centreUpdate, frameOf, toWorld, shapeSamplePoints} = await imp("shape-frame.js");
+  const {ParticleDisplay, BELOW_TOKENS} = await imp("display.js");
+  const {ParticleObstacles} = await imp("obstacles.js");
+  const {MoldTool} = await imp("mold-tool.js");
+  const spread = (a, b) => Math.max(...a.map((p, i) => Math.hypot(p.x - b[i].x, p.y - b[i].y)));
+  kfp.history.clear();
+
+  // A force field cut in half: its shape sits in the top half of its square, far from the token's centre
+  const ffId = (await api.spawn("Force field", {x: 3000, y: 3000}))[0];
+  const ff = scene.tokens.get(ffId);
+  const topHalf = O.normalizeOutline({nodes: O.outlineShape("half").nodes.map(n => ({...n, y: n.y - 0.48}))});
+  await ff.update({flags: {[MOD]: {particle: {preset: {...ff.flags[MOD].particle.preset, outline: topHalf}}}}});
+  const onMap = (doc, data, outline) => O.outlinePoints(outline, 4).map(p => toWorld(frameOf(doc, data), p));
+  const before = onMap(ff, {}, topHalf);
+  const fit = centreUpdate(ff);
+  ok(fit && (Math.abs((fit.x + (fit.width * 50)) - 3000) < 0.5) && (Math.abs((fit.y + (fit.height * 50)) - (3000 - (0.48 * 75))) < 0.5),
+    "Centre puts the token's centre in the middle of its shape");
+  ok(spread(before, onMap(ff, fit, fit.outline)) < 0.5 && (fit.width <= ff.width), "and fits the token round it, the shape staying where it is on the map");
+  // Moving the centre anywhere: the shape stays put, the square grows to keep it
+  const far = pivotUpdate(ff, {x: 3200, y: 3000});
+  ok((Math.abs((far.x + (far.width * 50)) - 3200) < 1e-6) && (far.width > 5) && spread(before, onMap(ff, far, far.outline)) < 0.5,
+    "the centre can go anywhere (even off the shape): the shape stays where it is, the token grows to hold it");
+  // The Mold tool's cross: drag it to move the centre (one undo step)
+  MoldTool.handlers.activate();
+  MoldTool.select(ff);
+  MoldTool.handlers.dragStart({}, {x: 3002, y: 3001});
+  MoldTool.handlers.dragMove({}, {x: 3052, y: 2961});
+  await MoldTool.handlers.dragDrop({}, {x: 3052, y: 2961});
+  const moved = scene.tokens.get(ffId);
+  ok((Math.abs((moved.x + (moved.width * 50)) - 3050) < 1e-6) && (Math.abs((moved.y + (moved.height * 50)) - 2960) < 1e-6)
+    && spread(before, onMap(moved, {}, moved.flags[MOD].particle.preset.outline)) < 0.5, "dragging the cross moves the centre by as much; the shape stays");
+  ok(kfp.history.peek()?.label.startsWith("KPE.Undo.MoldCentre"), "one undo step");
+  await kfp.history.undo();
+  ok((scene.tokens.get(ffId).x === ff.x) && (Math.abs((ff.x + (ff.width * 50)) - 3000) < 1e-6), "Ctrl+Z puts the centre back");
+  // Double-click the cross: centred on its shape
+  await MoldTool.handlers.doubleClick({}, {x: 3000, y: 3000});
+  ok(Math.abs((scene.tokens.get(ffId).y + (scene.tokens.get(ffId).height * 50)) - (3000 - 36)) < 0.5, "double-clicking the cross centres it on its shape");
+  await kfp.history.undo();
+  MoldTool.handlers.deactivate();
+
+  // The manager has the settings and a Centre button
+  const {ParticleManager} = await imp("manager.js");
+  const man = ParticleManager.open({tokens: [ffId]});
+  man.render = function() { return this; };
+  const ml = {};
+  man.element = {addEventListener: (t, fn, capture) => { if ( !capture ) ml[t] = fn; }, querySelector: () => null, querySelectorAll: () => []};
+  await man._onFirstRender({}, {});
+  ParticleManager.DEFAULT_OPTIONS.actions.switchTab.call(man, {}, {dataset: {tab: "token"}});
+  const mctx = await man._prepareContext({});
+  ok(mctx.token.particle && mctx.token.layers.find(o => o.selected)?.value === "below" && mctx.token.seen.find(o => o.selected)?.value === "view"
+    && mctx.token.obstacles.find(o => o.selected)?.value === "none", "particles start behind tokens, seen when any part is in view, and no obstacle");
+  const mhtml = Handlebars.compile(readFileSync(ROOT + "templates/manager.hbs", "utf8"))(mctx);
+  ok(["token.layer", "token.seen", "token.obstacle"].every(n => mhtml.includes(`name="${n}"`)) && mhtml.includes('data-action="moldCentre"'),
+    "the manager's Token tab shows them (and Centre on its shape)");
+  await ParticleManager.DEFAULT_OPTIONS.actions.moldCentre.call(man);
+  ok(Math.abs((scene.tokens.get(ffId).y + (scene.tokens.get(ffId).height * 50)) - (3000 - 36)) < 0.5 && kfp.history.peek()?.label.startsWith("KPE.Undo.Centre"),
+    "the manager's Centre does the same (one undo step)");
+  await kfp.history.undo();
+
+  // Behind other tokens (or in front), drawn above the fog when seen always
+  const t = ff.object;
+  t.position = {x: ff.x, y: ff.y};
+  Object.assign(canvas.tokens, {children: [], addChild(c) { c.parent = this; this.children.push(c); return c; },
+    addChildAt(c, i) { c.parent = this; this.children.splice(i, 0, c); return c; }});
+  t.mesh = {texture: "live", rotation: 0.3, anchor: {x: 0.5, y: 0.5}, position: {x: 3000, y: 3000}, scale: {x: 2, y: 2}, alpha: 0.9, sortLayer: 700, renderable: true};
+  ParticleDisplay.refresh(t);
+  ok(t.mesh.sortLayer === BELOW_TOKENS && BELOW_TOKENS < 700 && BELOW_TOKENS > 600, "a particle is drawn behind other tokens (above tiles and drawings)");
+  const setToken = async changes => {
+    const p = scene.tokens.get(ffId).flags[MOD].particle.preset;
+    await ml.change({target: {name: `token.${Object.keys(changes)[0]}`, value: Object.values(changes)[0], type: "select-one", dataset: {}, closest: () => null}});
+    return p;
+  };
+  await setToken({layer: "above"});
+  t.mesh.sortLayer = 700;
+  ParticleDisplay.refresh(t);
+  ok(scene.tokens.get(ffId).flags[MOD].particle.preset.token.layer === "above" && t.mesh.sortLayer === 700, "or in front of them, if set");
+  await setToken({seen: "always"});
+  ParticleDisplay.refresh(t);
+  let sprite = ParticleDisplay.overlayOf(t);
+  ok(sprite && (sprite.parent?.parent === canvas.tokens) && (sprite.texture === t.mesh.texture) && (sprite.rotation === 0.3) && (sprite.scale.x === 2)
+    && (sprite.position.x === 3000) && (t.mesh.renderable === false), "seen always: drawn in the tokens' layer (above the fog), in place of its mesh");
+  const front = sprite.parent;
+  ok(canvas.tokens.children.indexOf(front) === canvas.tokens.children.length - 1, "in front of the tokens, as this one is set to be");
+  await setToken({layer: "below"});
+  ParticleDisplay.refresh(t);
+  const back = ParticleDisplay.overlayOf(t).parent;
+  ok((back !== front) && (canvas.tokens.children[0] === back) && sprite.destroyed, "and under them when it is behind tokens");
+  sprite = ParticleDisplay.overlayOf(t);
+  await setToken({seen: "view"});
+  ParticleDisplay.refresh(t);
+  ok(!ParticleDisplay.overlayOf(t) && t.mesh.renderable && sprite.destroyed, "and back to normal");
+  ok(kfp.history.peek()?.label.startsWith("KPE.Undo.EditToken"), "each change is an undo step");
+
+  // Foundry's checks, patched: seen always, seen when any part is in view, obstacles move freely
+  class FakeToken {
+    get isVisible() { return "foundry"; }
+    constrainMovementPath(_waypoints, options) { return options; }
+    _testCulled() { return false; }
+  }
+  class FakeTokenDoc {
+    getVisibilityTestPoints() { return [{x: 0, y: 0, elevation: 5}]; }
+  }
+  const tokenDesc = Object.getOwnPropertyDescriptor(foundry.canvas.placeables, "Token");
+  Object.defineProperty(foundry.canvas.placeables, "Token", {get: () => FakeToken, configurable: true});
+  foundry.documents = {TokenDocument: FakeTokenDoc};
+  ParticleDisplay.patch();
+  const fake = doc => Object.assign(Object.create(FakeToken.prototype), {document: doc, isPreview: false});
+  await setToken({seen: "always"});
+  ok(fake(scene.tokens.get(ffId)).isVisible === true, "a particle seen always is visible wherever the viewers are");
+  await scene.updateEmbeddedDocuments("Token", [{_id: ffId, hidden: true}]);
+  game.user = worldPlayer;
+  ok(fake(scene.tokens.get(ffId)).isVisible === false, "(unless the GM hid it, for players)");
+  game.user = me;
+  await scene.updateEmbeddedDocuments("Token", [{_id: ffId, hidden: false}]);
+  await setToken({seen: "view"});
+  ok(fake(scene.tokens.get(ffId)).isVisible === "foundry", "otherwise Foundry decides");
+  const pts = FakeTokenDoc.prototype.getVisibilityTestPoints.call(scene.tokens.get(ffId), {});
+  const doc = scene.tokens.get(ffId);
+  const reach = Math.max(...pts.map(p => Math.hypot(p.x - (doc.x + (doc.width * 50)), p.y - (doc.y + (doc.height * 50)))));
+  ok(pts.length > 15 && pts.every(p => p.elevation === 5) && reach > 60, `Foundry tests ${pts.length} points over the shape (as far as ${Math.round(reach)} px out), not only its middle`);
+  ok(FakeTokenDoc.prototype.getVisibilityTestPoints.call(Object.assign(Object.create(FakeTokenDoc.prototype), {getFlag: () => null}), {}).length === 1,
+    "(other tokens: as Foundry has them)");
+  ok(!FakeToken.prototype.constrainMovementPath.call({document: doc}, [], {}).ignoreWalls, "a particle that is no obstacle moves like any token");
+  Object.defineProperty(foundry.canvas.placeables, "Token", tokenDesc);
+  delete foundry.documents;
+
+  // A look applied to several particles leaves each its own drawing order, who sees it and obstacle
+  const otherId = (await api.spawn("Force field", {x: 3600, y: 3000}))[0];
+  await scene.updateEmbeddedDocuments("Token", [{_id: otherId, [`flags.${MOD}.particle.preset.token.obstacle`]: "move"}]);
+  man.select([ffId, otherId]);
+  ParticleManager.DEFAULT_OPTIONS.actions.switchTab.call(man, {}, {dataset: {tab: "look"}});
+  await man._prepareContext({});
+  ParticleManager.DEFAULT_OPTIONS.actions.usePalette.call(man, {}, {dataset: {palette: "fire"}});
+  await ParticleManager.DEFAULT_OPTIONS.actions.applyLook.call(man);
+  const tokOf = id => scene.tokens.get(id).flags[MOD].particle.preset;
+  ok(tokOf(otherId).token.obstacle === "move" && tokOf(ffId).token.obstacle === "none" && tokOf(otherId).palette[1] === tokOf(ffId).palette[1],
+    "a look applied to several particles keeps each one's own obstacle (and the like)");
+  await api.despawn([otherId]);
+  man.select([ffId]);
+  ParticleManager.DEFAULT_OPTIONS.actions.switchTab.call(man, {}, {dataset: {tab: "token"}});
+  // Foundry redraws nothing for a change of flags: the module asks for it
+  const flagsBefore = scene.tokens.get(ffId).object.flagsSet;
+  await scene.updateEmbeddedDocuments("Token", [{_id: ffId, [`flags.${MOD}.particle.preset.token.seen`]: "view"}]);
+  ok(scene.tokens.get(ffId).object.flagsSet > flagsBefore, "changing its settings redraws it (drawing order, who sees it)");
+  // dnd5e: particles never take up a creature's space
+  const blockers = new Set([{document: scene.tokens.get(ffId)}, {document: {getFlag: () => null}}]);
+  Hooks.callAll("dnd5e.determineOccupiedGridSpaceBlocking", {i: 0, j: 0}, {document: {getFlag: () => null}}, {}, blockers);
+  const crowd = new Set([{document: {getFlag: () => null}}]);
+  Hooks.callAll("dnd5e.determineOccupiedGridSpaceDifficult", {i: 0, j: 0}, {document: scene.tokens.get(ffId)}, {}, crowd);
+  ok(blockers.size === 1 && crowd.size === 0, "dnd5e: a particle in a space doesn't block creatures (nor slow them), and creatures don't block it");
+
+  // Obstacles: real walls round the solid part of the look, in step with it
+  await ff.update({flags: {[MOD]: {particle: {preset: {...ff.flags[MOD].particle.preset, outline: null}}}}});
+  const walls0 = scene.walls.size;
+  await setToken({obstacle: "move"});
+  await new Promise(r => setTimeout(r, 160));
+  const mine = () => scene.walls.filter(w => w.getFlag(MOD, "obstacle")?.token === ffId);
+  const centre = d => ({x: d.x + (d.width * 50), y: d.y + (d.height * 50)});
+  const R = 75 * normalizePreset(scene.tokens.get(ffId).flags[MOD].particle.preset).look.size;
+  const onRing = c => mine().every(w => [[w.c[0], w.c[1]], [w.c[2], w.c[3]]].every(([x, y]) => Math.abs(Math.hypot(x - c.x, y - c.y) - R) < 4));
+  ok(mine().length >= 8 && mine().every(w => (w.move === 20) && (w.sight === 0)) && onRing(centre(scene.tokens.get(ffId))),
+    `an obstacle has ${mine().length} walls round the edge of its body, stopping movement only`);
+  ok(FakeToken.prototype.constrainMovementPath.call({document: scene.tokens.get(ffId)}, [], {}).ignoreWalls === true, "and moves through its own walls");
+  await scene.updateEmbeddedDocuments("Token", [{_id: ffId, x: scene.tokens.get(ffId).x + 200}]);
+  await new Promise(r => setTimeout(r, 160));
+  ok(onRing(centre(scene.tokens.get(ffId))), "its walls follow it");
+  const creates = sceneOps.filter(o => (o.op === "create") && (o.type === "Wall")).length;
+  await ParticleObstacles.sync(scene);
+  ok(sceneOps.filter(o => (o.op === "create") && (o.type === "Wall")).length === creates, "(unchanged: left alone)");
+  await setToken({obstacle: "all"});
+  await new Promise(r => setTimeout(r, 160));
+  ok(mine().length && mine().every(w => (w.move === 20) && (w.sight === 10) && (w.light === 10)),
+    "it can stop sight and light too (limited: you see into it, and its light gets out, but not through it)");
+  await setToken({obstacle: "none"});
+  await new Promise(r => setTimeout(r, 160));
+  ok(!mine().length, "and nothing again");
+  await setToken({obstacle: "move"});
+  await new Promise(r => setTimeout(r, 160));
+  await api.despawn([ffId]);
+  await new Promise(r => setTimeout(r, 160));
+  ok(!mine().length && (scene.walls.size === walls0), "its walls go with it");
+  man._onClose({});
+  kfp.history.clear();
+}
+
+/* ---------------- Effects on Foundry's walls ---------------- */
+{
+  const {wallsOf, trackOf, EffectWalls, sceneWalls} = await imp("effect-walls.js");
+  const {WallPainter, WallShapeTool, shapePath, addWallControls} = await imp("wall-tools.js");
+  const {lineUniforms, LINE_FRAGMENT} = await imp("line-shader.js");
+  const {normalizeLook} = await imp("wall-presets.js");
+  const {chainSegments} = await imp("wall-geometry.js");
+  kfp.history.clear();
+
+  // Walls that meet end to end join into runs, in the order they were made
+  const runs = chainSegments([{c: [0, 0, 100, 0], order: 0}, {c: [100, 100, 100, 0], order: 1}, {c: [100, 100, 0, 100], order: 2}, {c: [0, 0, 0, 100], order: 3},
+    {c: [500, 500, 600, 500], order: 4}]);
+  ok(runs.length === 2 && runs[0].closed && runs[0].points.length === 10 && runs[0].points.slice(0, 4).join() === "0,0,100,0" && !runs[1].closed,
+    "walls meeting end to end make one loop (whichever way each was drawn); a wall on its own is a run of its own");
+
+  // A room's walls get an effect: one loop along all four
+  const room = await scene.createEmbeddedDocuments("Wall", [[0, 0, 400, 0], [400, 0, 400, 300], [400, 300, 0, 300], [0, 300, 0, 0]]
+    .map(c => ({c: c.map(v => v + 5000)})));
+  const fx = await api.walls.apply("Pulsing ward", room);
+  ok(fx?.source.kind === "walls" && wallsOf(fx.id, scene).length === 4 && room.every((w, i) => w.getFlag(MOD, "wallEffect")?.order === i),
+    "an effect goes on Foundry walls (they carry it)");
+  let geo = trackOf(fx, scene);
+  ok(geo.track.closed && Math.abs(geo.track.length - 1400) < 1, "drawn along them as one loop");
+  await room[1].update({door: 1, ds: 1});
+  geo = trackOf(fx, scene);
+  ok(!geo.track.closed && Math.abs(geo.track.length - 1100) < 1, "an open door leaves a gap");
+  await room[1].update({ds: 0});
+  ok(trackOf(fx, scene).track.closed, "closed again, the effect runs across it");
+  EffectWalls.sync();
+  ok(EffectWalls.windowOf(fx.id)?.closed, "it shows on the map");
+  ok(fx.look.pulse > 0 && lineUniforms({...fx.look, widthPx: 40}, null, geo.track, 0).uPulse === fx.look.pulse && /uniform float uPulse;/.test(LINE_FRAGMENT)
+    && normalizeLook({}).pulse === 0, "wall looks can pulse (none by default)");
+  ok(kfp.history.peek()?.label.startsWith("KPE.Undo.ApplyWall"), "one undo step");
+  await kfp.history.undo();
+  ok(!sceneWalls(scene).some(w => w.id === fx.id) && room.every(w => !w.getFlag(MOD, "wallEffect")), "Ctrl+Z takes it off again");
+  // Off some walls; removing it keeps the walls (or not)
+  const fx2 = await api.walls.apply("Wall of fire", room);
+  await api.walls.unapply([room[0]]);
+  ok(wallsOf(fx2.id, scene).length === 3 && !trackOf(fx2, scene).track.closed, "an effect can come off some of its walls");
+  await kfp.history.undo();
+  await api.walls.remove(fx2.id);
+  ok(room.every(w => scene.walls.has(w.id) && !w.getFlag(MOD, "wallEffect")) && !sceneWalls(scene).some(w => w.id === fx2.id), "removing the effect leaves plain walls");
+  await kfp.history.undo();
+  ok(wallsOf(fx2.id, scene).length === 4, "(Ctrl+Z puts it back on them)");
+  await api.walls.remove(fx2.id, {withWalls: true});
+  ok(room.every(w => !scene.walls.has(w.id)), "or it goes with its walls");
+  await kfp.history.undo();
+  ok(room.every(w => scene.walls.has(w.id)) && wallsOf(fx2.id, scene).length === 4, "(and Ctrl+Z brings both back)");
+  await api.walls.remove(fx2.id, {withWalls: true});
+
+  // Painting: walls drawn with Foundry's own tool get the effect; walls drawn end to end share one
+  WallPainter.arm("Wall of fire");
+  const [a] = await scene.createEmbeddedDocuments("Wall", [{c: [7000, 7000, 7200, 7000]}]);
+  const [b] = await scene.createEmbeddedDocuments("Wall", [{c: [7200, 7000, 7200, 7300]}]);
+  const [c] = await scene.createEmbeddedDocuments("Wall", [{c: [9000, 9000, 9100, 9000]}]);
+  await flush();
+  const fa = a.getFlag(MOD, "wallEffect");
+  ok(fa && (b.getFlag(MOD, "wallEffect")?.id === fa.id) && (b.getFlag(MOD, "wallEffect").order > fa.order) && sceneWalls(scene).some(w => w.id === fa.id && w.name === "Wall of fire"),
+    "while painting, the walls you draw get the effect, and a wall drawn on from another continues its run");
+  ok(c.getFlag(MOD, "wallEffect") && (c.getFlag(MOD, "wallEffect").id !== fa.id), "a wall drawn elsewhere starts an effect of its own");
+  const pasted = await scene.createEmbeddedDocuments("Wall", [{c: [9500, 9500, 9600, 9500]}, {c: [9600, 9500, 9600, 9600]}, {c: [9600, 9600, 9500, 9500]}]);
+  ok(new Set(pasted.map(w => w.getFlag(MOD, "wallEffect")?.id)).size === 1, "walls made together (a paste) that meet share one effect too");
+  WallPainter.disarm();
+  const [d] = await scene.createEmbeddedDocuments("Wall", [{c: [7200, 7300, 7400, 7300]}]);
+  ok(!d.getFlag(MOD, "wallEffect"), "painting off: plain walls");
+
+  // New walls as a shape
+  const rect = shapePath("rect", {x: 8000, y: 8000}, {x: 8300, y: 8200});
+  const circle = shapePath("ellipse", {x: 8000, y: 8000}, {x: 8400, y: 8400});
+  const free = shapePath("freehand", null, null, {stroke: Array.from({length: 40}, (_, i) => ({x: 8000 + (i * 10), y: 8000 + (Math.sin(i / 6) * 50)}))});
+  ok(rect.closed && rect.points.length === 10 && circle.closed && (circle.points.length / 2) > 13 && free && !free.closed && free.points.length < 80,
+    "shapes: a rectangle, a circle (a wall about every half square), freehand (simplified)");
+  ok(shapePath("rect", {x: 0, y: 0}, {x: 10, y: 10}) === null, "(too small to be a shape)");
+  const built = await api.walls.build({preset: "Wall of force"}, [rect]);
+  const bw = built.walls.map(id => scene.walls.get(id));
+  ok(bw.length === 4 && bw.every(w => (w.move === 20) && (w.sight === 0)) && trackOf(built.wall, scene).track.closed,
+    "drawn walls are real walls stopping what the effect stops (a wall of force: movement)");
+  await kfp.history.undo();
+  ok(built.walls.every(id => !scene.walls.has(id)) && !sceneWalls(scene).some(w => w.id === built.wall.id), "one Ctrl+Z takes them away");
+  // The map tool: drag a rectangle
+  WallShapeTool.start("Thorn hedge", "rect");
+  const hs = WallShapeTool.handlers;
+  hs.dragStart({}, {x: 6000, y: 6000});
+  hs.dragMove({}, {x: 6250, y: 6150});
+  const wallsBefore = scene.walls.size;
+  await hs.dragDrop({}, {x: 6300, y: 6200});
+  ok(scene.walls.size === wallsBefore + 4 && sceneWalls(scene).some(w => w.name === "Thorn hedge" && wallsOf(w.id, scene).length === 4),
+    "the Draw walls tool makes a room of walls with the effect");
+  // Foundry's Walls controls get the tools
+  const controls = {walls: {tools: {}}};
+  addWallControls(controls);
+  const tl = controls.walls.tools;
+  ok(tl.kpeWallPaint?.toggle && tl.kpeWallApply?.button && tl.kpeWallUnapply?.button && tl.kpeWallManager?.button, "the Walls controls have the effect tools");
+  // The manager lists effects on walls
+  const {WallManager} = await imp("wall-manager.js");
+  const wm = WallManager.open();
+  wm.render = function() { return this; };
+  const wctx = await wm._prepareContext({});
+  const row = wctx.rows.find(r => r.name === "Thorn hedge");
+  const wtpl = Handlebars.compile(readFileSync(ROOT + "templates/walls.hbs", "utf8"));
+  ok(row?.onWalls && row.count === 4 && /data-action="applyNew"/.test(wtpl(wctx)) && /data-action="drawNew"/.test(wtpl(wctx)), "the walls manager lists it (on 4 walls) and draws or puts effects on walls");
+  wm._onClose({});
+  kfp.history.clear();
 }
 
 /* ---------------- Visual previews (written only when KPE_PREVIEW is set) ---------------- */

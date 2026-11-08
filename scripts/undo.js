@@ -4,6 +4,12 @@ import {DEL, HUB_ID, MODULE_ID, NO_HISTORY} from "./const.js";
 
 const REPLACE = v => (globalThis._replace ? globalThis._replace(v) : foundry.data.operators.ForcedReplacement.create(v));
 
+/**
+ * Update options for putting tokens somewhere (an undo, a particle's centre moving): straight there, not stopped by
+ * walls on the way (Foundry treats a change of place as movement).
+ */
+export const PLACE = {animate: false, constrainOptions: {ignoreWalls: true, ignoreCost: true}};
+
 /** Record an undoable step for a scene. */
 export function remember(label, undo, scene=canvas.scene) {
   game.modules.get(HUB_ID)?.api?.history?.push(label, undo, {sceneId: scene?.id ?? null, module: MODULE_ID});
@@ -32,7 +38,7 @@ export async function restore(scene, snaps) {
   const updates = snaps.filter(s => scene.tokens.has(s.id)).map(s => ({
     _id: s.id, ...s.fields, flags: {[MODULE_ID]: s.flags ? REPLACE(s.flags) : DEL()}
   }));
-  if ( updates.length ) await scene.updateEmbeddedDocuments("Token", updates, {[NO_HISTORY]: true});
+  if ( updates.length ) await scene.updateEmbeddedDocuments("Token", updates, {[NO_HISTORY]: true, ...PLACE});
 }
 
 /** Full copies of tokens, to recreate them on undo. */

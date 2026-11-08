@@ -12,7 +12,7 @@ In Foundry, go to *Add-on Modules → Install Module*, paste this manifest URL a
 
 `https://github.com/kostis-vtt/kostis-particle-effects/releases/latest/download/module.json`
 
-Foundry offers to install *Kostis's Flying Paths* along with it (it is required). *[Kostis's Actual Animator](https://github.com/kostis-vtt/kostis-actual-animator)* is recommended: effects fly along its templates and effect walls are drawn with it.
+Foundry offers to install *Kostis's Flying Paths* along with it (it is required). *[Kostis's Actual Animator](https://github.com/kostis-vtt/kostis-actual-animator)* is recommended: effects fly along its templates, and an effect wall can follow a token along its path.
 
 ## Particles
 
@@ -22,21 +22,39 @@ Orbs, sparks, motes, flames and wisps, crystals, rune circles, portals, shields 
 - Its look is **alive**: orbs swirl, flames flicker, runes turn, portals spin. The token stores a still image (baked once into your world folder) and shows the animated version while this module is active.
 - Orbs and flames can **light the map** in their own colour.
 - Neighbouring particles get different variants, so a crowd never pulses in sync.
+- Particles are drawn **behind other tokens** (above tiles and drawings), so a creature standing in a rune circle stands
+  on it. Set one to *In front of tokens* if you want it over them.
+- **Seen whenever any part of it is in view**: a big force field whose middle stands behind a wall still shows where
+  you can see it. Set it to *Always, even through walls and fog* and players see all of it wherever they are (a dome
+  over a town, a beacon).
+- **Obstacles**: a particle can stop movement, sight and light, or both, with real Foundry walls round the edge of its
+  body. They move, grow, turn and change shape with it, and go when it goes (the GM's client keeps them in step; the
+  particle itself moves through them). Sight and light are stopped like terrain walls: players see into it, and its
+  own light gets out, but nobody sees through it.
+- Particles never take up space: creatures move into and through them freely (in dnd5e too, whose rules would
+  otherwise treat them as creatures in the way).
+
+These three are in the studio (*As a token*) and in the manager's **Token** tab.
 
 ### Molding: any shape, by hand
 
-Any particle can be molded into another outline: a square or hexagonal rune circle, a heart-shaped orb, a shield shaped
-like a real shield, a portal shaped like a doorway. Its rings, glyphs, glow and star all follow the new outline.
+Any particle can be molded into another outline, of any shape: a square or hexagonal rune circle, a heart-shaped orb,
+a shield shaped like a real shield, a force field cut in half, an arch (a ring cut in half), a crescent. Its rings,
+glyphs, glow and star all follow the new outline's edges.
 
 - In the studio or the manager (**Outline**): **Shape by hand** shows the outline's points over the preview. Drag a point
   to move it, drag an edge to pull out a new corner, drag inside to move the whole outline. Double-click a point to make
   it sharp or round, double-click an edge to add a point, right-click a point to remove it.
 - **Draw it**: draw the outline in one stroke; it becomes a few points, sharp where your line turned hard.
-- **Start from a shape**: square, rectangle, diamond, triangle, hexagon, octagon, star, heart, drop, shield, arch,
-  oval, random blob. **Corners** and **Curves** make every point sharp or round, **Mirror** copies the left half onto
-  the right, **Circle** goes back to the plain look.
+- **Start from a shape**: square, rectangle, diamond, triangle, hexagon, octagon, star, heart, drop, shield, arch
+  (doorway), half circle, arch band, crescent, oval, random blob. **Corners** and **Curves** make every point sharp or
+  round, **Mirror** copies the left half onto the right, **Centre** moves the shape to the middle and fits it to the
+  square, **Circle** goes back to the plain look.
 - On the map, the **Mold** tool (hand icon in the Kostis's Flying Paths controls) does the same right where the
   particle stands: click a particle, then drag its points. Every change is one Ctrl+Z step.
+- **The centre**: the cross is the token's centre (where it is, what it turns round, where the animator moves it from).
+  Drag it anywhere with the Mold tool and the shape stays where it is; double-click it, or press **Centre on its shape**
+  in the manager, to put it in the middle of the shape and fit the token round it.
 
 ## Emitters
 
@@ -55,22 +73,36 @@ Select the caster, target (T) who it hits, then press **Cast**. An effect can la
 
 ## Effect walls
 
-Animated walls painted along any path: a wall of fire, a sealed room ringed with glowing golden chains, a lightning fence, a wall of ice, a thorn hedge, a rune ward, a force field, a wall of shadow, a river, a laser, a holy seal. Ten styles and 20 ready-made walls, all editable (colours, width, pattern size, speed, intensity, glow, opacity, layers).
+Animated effects on Foundry's own walls: a wall of fire, a sealed room ringed with glowing golden chains, a lightning
+fence, a wall of ice, a thorn hedge, a rune ward, a pulsing arcane barrier, a wall of shadow, a river, a laser, a holy
+seal. Ten styles and 22 ready-made effects, all editable (colours, width, pattern size, speed, intensity, glow,
+opacity, pulse, layers).
 
-- **Any shape**: draw the path with any of the animator's tools (pen, freehand, rectangle, ellipse, polygon, figure eight, spiral, wave), or put a wall on a path you already have, such as the infinity sign of an animation. Edit the path later with the animator and the wall follows.
-- **How it appears**: all at once; **growing** from the start to the end of the path (then staying, starting over, or fading away); as a **train** that runs along the path and round loops (keep going, pass once, or stop at the end); or **following a token**, as a trail behind it or "igniting" everything it has passed.
-- **Real walls (optional)**: a wall can also block movement, sight, or both. Foundry walls are made along it while it fully stands (all at once, or once it has finished growing and stays) and removed when it goes. They are kept out of Ctrl+Z and managed by the GM's client.
+- **On any walls**: ordinary walls, doors, secret doors, windows, invisible or ethereal walls. The walls still do what
+  walls do (what they stop is each wall's own setting); the effect is drawn along them. Walls that meet end to end
+  share one effect, which flows round corners, and an **open door leaves a gap** in it.
+- **Put it on walls you have**: select walls on the Walls layer and press *Give the selected walls an effect* (in the
+  Walls controls), or *On selected walls* in the studio or the effect walls manager. Each wall's settings also have an
+  **Effect** field.
+- **Draw new walls with it**: turn on *Paint an effect on the walls you draw* in the Walls controls and draw with
+  Foundry's own wall tool, any kind of wall (chain them with Ctrl). Or draw a **rectangle**, a **circle** or
+  **freehand** with *Draw walls with an effect* (Kostis's Flying Paths controls, or *Draw walls* in the studio and
+  the manager): it makes the walls for you, stopping what the effect stops (a wall of force stops movement).
+- **How it appears**: all at once; **growing** from one end to the other (then staying, starting over, or fading
+  away); or as a **train** that runs along it and round loops (keep going, pass once, or stop at the end). It can
+  **pulse**: dim and swell back in time.
 - **Emitters (optional)**: embers rising off a wall of fire, sparks off a lightning fence. Particles only come off the part that is showing.
 - **Under or over tokens**, and hidden from players while you prepare it (you still see it, faded).
-- **Levels**: on a scene with several levels, a wall belongs to the level you were viewing when you made it (it shows, and blocks, there).
-- A trail that follows a token GM-hidden from players leaves nothing for them to see.
-- Every client draws the walls itself and they stay in step (they all use the server's clock).
+- **Levels**: on a scene with several levels, an effect shows with the walls of the level you are viewing.
+- Every client draws the effects itself and they stay in step (they all use the server's clock).
 
-Make them in the **Walls** tab of the studio (pick a style, press *Draw on map*) or in the **Effect walls** manager (road-barrier icon in the Kostis's Flying Paths controls), which lists the scene's walls and edits them live: changes show on the map for you until you **Apply** them for everyone. Walls need *Kostis's Actual Animator* (it draws and keeps the paths).
+The **Effect walls** manager (road-barrier icon in the Kostis's Flying Paths controls or the Walls controls) lists the
+scene's effects and edits them live: changes show on the map for you until you **Apply** them for everyone. *Select its
+walls* picks them on the map to move or change; an effect can be removed with or without its walls.
 
-- **Reshape** a wall's path by hand with the animator's edit tool (the curve button in the manager): drag its points,
-  double-click the path to add a point or a point to make it a corner, right-click a point to remove it. **Corners**
-  and **Curves** (next to it) make every point of the path sharp, for the walls of a room, or round.
+**Along an animator path** (with *Kostis's Actual Animator*): an effect can also follow an animation's path instead of
+walls, such as the route a token runs, and **follow the token** as a trail behind it or "igniting" everything it has
+passed. Such an effect can make its own Foundry walls to block movement or sight while it fully stands.
 
 ### Layers and seals
 
@@ -79,19 +111,20 @@ outside a loop, at any distance) and **a star across it** (points spread round t
 few: a pentagram, a hexagram, a heptagram…, drawn in towards the middle and turned as you like). Each layer has its own
 style, width, speed, glow and opacity, and the wall's colours or its own. A star lights up once its loop is complete.
 
-**Seals** are walls like that: Holy seal, Arcane seal, Infernal seal and Druid circle come built in. Draw one round a
-room with the rectangle or polygon tool and you have a sealed room (set **Blocks** to *Movement* to really seal it).
+**Seals** are effects like that: Holy seal, Arcane seal, Infernal seal and Druid circle come built in. Put one on a
+room's walls and you have a sealed room.
 
 **Make it a seal**: in the manager's Look tab, a rune circle can turn into a seal on the same spot, in its own colours
-with its own star, along a path that keeps its outline (molded or round). The path opens for reshaping at once: drag
-its points over the walls of a room. Ctrl+Z brings the rune circle back.
+with its own star, on Foundry walls round its glyph band (molded or round). Its walls are selected at once: drag their
+ends over the walls of a room, or change their kind to make the seal stop movement. Ctrl+Z brings the rune circle back.
 
 ## The studio
 
 Open it from the *Kostis's Flying Paths* scene controls (wand icon), the hub launcher, or a keybinding. Like the
 manager and the effect walls manager, it can be resized down to a small window (drag its bottom-right corner; it
-rearranges as it narrows) and opens where and as big as you left it. When you place something on the map from it,
-it tucks itself away to its title bar and comes back when you are done (press Escape or pick another tool). Browse by category, pick anything, change it with the sliders and colour pickers while the preview updates live (and, for particles, mold its outline by hand).
+rearranges as it narrows) and opens where and as big as you left it. When you place something on the map from it, or
+draw walls, it closes so the whole map is yours; open it again from the controls and it is as you left it, unsaved
+edits included. Browse by category, pick anything, change it with the sliders and colour pickers while the preview updates live (and, for particles, mold its outline by hand).
 
 - **Save** keeps your changes. On a built-in look it changes the built-in itself, for this world, so everything that
   uses it (effects, new walls) uses your version; it is marked with a pen, and **Reset** brings back the original.
@@ -106,7 +139,7 @@ Every particle on the scene, plus every token wearing an aura or an emitter, in 
 
 - **Find and select**: search, filter (particles, with auras or emitters, animated, from casts), click a row (Ctrl/Shift-click to add more). Selecting in the list selects on the map and vice versa.
 - **Look**: every slider and colour of the studio, shown live on the map for you while you edit. **Apply** makes it permanent for everyone; **Revert** forgets it. Start from any look in your library, or save the edited look to it.
-- **Token**: name, size (up to 100 squares; big particles get sharper textures), opacity, elevation, rotation, upright, disposition, hidden, and its light (radius, strength, colour, animation).
+- **Token**: name, size (up to 100 squares; big particles get sharper textures), opacity, elevation, rotation, upright, behind or in front of tokens, who sees it, obstacle, centre on its shape, disposition, hidden, and its light (radius, strength, colour, animation).
 - **Controlled by** (GM): only the GM, chosen players, or everyone. Owners can move, change and remove a particle and play its animations, like any token they own.
 - **Auras & emitters**: add, remove and adjust (size, spin, under/over the token).
 - **Motion**: see the animator animation it is running, pause, stop, return, change its rate, play any template (attacks included) or any of the scene's animations, or open it in the animator.
@@ -115,7 +148,7 @@ Every particle on the scene, plus every token wearing an aura or an emitter, in 
 
 ## Undo
 
-Everything this module does can be undone with **Ctrl+Z** (or the Undo buttons in the studio and the managers): placing, removing and duplicating particles, casts, auras, emitters, fixed emitters, clearing the scene, every change made in the manager, and making, changing and removing effect walls (with their paths). On the token layer, Ctrl+Z undoes whichever came last: an ordinary token edit or a particle step.
+Everything this module does can be undone with **Ctrl+Z** (or the Undo buttons in the studio and the managers): placing, removing and duplicating particles, casts, auras, emitters, fixed emitters, clearing the scene, every change made in the manager, moving a particle's centre, and making, changing and removing effect walls (with the walls drawn for them). Walls drawn with Foundry's own tool are undone by Foundry, as usual. On the token and walls layers, Ctrl+Z undoes whichever came last: an ordinary edit or a step of this module.
 
 ## Map tools (Kostis's Flying Paths controls)
 
@@ -124,11 +157,15 @@ Everything this module does can be undone with **Ctrl+Z** (or the Undo buttons i
 | Particle studio | Opens the studio. |
 | Scene particles | Opens the manager. |
 | Effect walls | Opens the effect walls manager (GM). |
+| Draw walls with an effect | Pick an effect and a shape, then drag a rectangle, a circle or freehand: real walls with the effect (GM). |
 | Place particles | Click to place the selected particle as a token (Shift snaps to the grid). |
-| Mold | Click a particle, then drag its outline's points (see *Molding*). |
+| Mold | Click a particle, then drag its outline's points or its centre (see *Molding*). |
 | Place emitters | Click to place the selected emitter; right-click one to remove it. |
 | Cast | Click to cast the selected effect (point effects appear where you click). The caster is the token you selected before switching to these controls. |
 | Clear | Removes every particle, aura and emitter from the scene. |
+
+In Foundry's **Walls** controls (GM): *Paint an effect on the walls you draw* (a toggle), *Give the selected walls an
+effect*, *Take the effect off the selected walls*, and the effect walls manager.
 
 ## Who controls particles
 

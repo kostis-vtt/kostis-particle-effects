@@ -1,9 +1,10 @@
 // The procedural particle shader: one GLSL program that paints every particle look (orbs, sparks, motes, flames,
 // crystals, runes, portals, shields and auras) from a handful of numbers. Rendered live into shared textures for
-// animation, and once at a fixed time to bake the image file a token uses. A molded particle also has an outline:
-// space is stretched so the outline becomes the circle every look is drawn in.
+// animation, and once at a fixed time to bake the image file a token uses. A molded particle also has an outline, read
+// as a distance field: each point's depth inside the outline becomes its radius, so the outline is where the circle
+// every look is drawn in used to be, whatever its shape.
 
-import {PROFILE_MAX, PROFILE_SIZE, encodeProfile, outlineKey, radialProfile} from "./outline.js";
+import {FIELD_MAX, FIELD_SIZE, encodeField, outlineKey, shapeField} from "./outline.js";
 
 export const KINDS = {
   orb: {id: 0, label: "Orb", icon: "fa-solid fa-circle"},
@@ -55,30 +56,44 @@ uniform float uSparkle;
 uniform float uShape;
 uniform float uAlpha;
 uniform float uMolded;
-uniform sampler2D uProfile;
+uniform sampler2D uField;
+uniform vec4 uFieldBox;
+uniform vec2 uCentre;
 
 #define PI 3.14159265
 #define TAU 6.28318531
-#define PROFILE_N ${PROFILE_SIZE.toFixed(1)}
-#define PROFILE_MAX ${PROFILE_MAX.toFixed(1)}
+#define FIELD_N ${FIELD_SIZE.toFixed(1)}
+#define FIELD_MAX ${FIELD_MAX.toFixed(1)}
 
 // x² without pow(): pow() of a negative number is undefined in GLSL ES (NaN on some GPUs)
 float sq(float x) {
   return x * x;
 }
 
-// A molded particle's outline: how far it reaches in each of PROFILE_N directions, 16 bits in red and green. Read
-// exactly (nearest texel at its centre) and blend the two directions either side.
-float profileAt(float i) {
-  vec4 c = texture2D(uProfile, vec2((mod(i, PROFILE_N) + 0.5) / PROFILE_N, 0.5));
-  return (c.r * 65280.0 + c.g * 255.0) / 65535.0 * PROFILE_MAX;
+// A molded particle's distance field: the radius the look sees at each texel, 16 bits in red and green. Each texel is
+// read exactly (nearest, at its centre) and the four round a point are blended here (the hardware can't blend the
+// two halves of a 16-bit number).
+float fieldTexel(vec2 ij) {
+  vec4 c = texture2D(uField, (ij + 0.5) / FIELD_N);
+  return (c.r * 65280.0 + c.g * 255.0) / 65535.0 * FIELD_MAX;
 }
 
-float outlineRadius(vec2 p) {
-  if ( dot(p, p) < 1e-10 ) return 1.0;
-  float u = (atan(p.y, p.x) + PI) / TAU * PROFILE_N - 0.5;
-  float i0 = floor(u);
-  return mix(profileAt(i0), profileAt(i0 + 1.0), u - i0);
+// (The field covers the box round the outline, uFieldBox: x0, y0, x1, y1; beyond it, its edge texels say outside)
+float fieldAt(vec2 p) {
+  vec2 u = clamp((p - uFieldBox.xy) / (uFieldBox.zw - uFieldBox.xy) * FIELD_N - 0.5, 0.0, FIELD_N - 1.0);
+  vec2 i0 = floor(u);
+  vec2 f = u - i0;
+  vec2 i1 = min(i0 + 1.0, FIELD_N - 1.0);
+  float top = mix(fieldTexel(i0), fieldTexel(vec2(i1.x, i0.y)), f.x);
+  float bottom = mix(fieldTexel(vec2(i0.x, i1.y)), fieldTexel(i1), f.x);
+  return mix(top, bottom, f.y);
+}
+
+// Molded: the point at the radius the field gives, in its direction from the shape's own middle
+vec2 molded(vec2 p0) {
+  vec2 d = p0 - uCentre;
+  float len = length(d);
+  return len > 1e-6 ? d * (fieldAt(p0) / len) : vec2(0.0);
 }
 
 vec3 hash3(vec3 p) {
@@ -422,7 +437,7 @@ vec4 aura(vec2 p) {
 void main() {
   vec2 p0 = vUv * 2.0 - 1.0;
   // Molded: the outline is where the unit circle used to be
-  vec2 p = uMolded > 0.5 ? p0 / max(outlineRadius(p0), 0.02) : p0;
+  vec2 p = uMolded > 0.5 ? molded(p0) : p0;
   vec4 c;
   if ( uKind < 0.5 ) c = orb(p);
   else if ( uKind < 1.5 ) c = spark(p);
@@ -477,30 +492,42 @@ export function uniformsFor(preset, time=0) {
     uRim: L.rim,
     uSparkle: L.sparkle,
     uShape: L.shape,
-    uAlpha: L.alpha,
-    uMolded: preset.outline ? 1 : 0
+    uAlpha: L.alpha
   };
 }
 
 /**
- * The outline texture of one mesh: PROFILE_SIZE directions, rewritten in place when the outline changes.
- * @returns {{texture: PIXI.Texture, data: Uint8Array, key: string|null}}
+ * The distance field texture of one mesh, rewritten in place when the outline changes.
+ * @returns {{texture: PIXI.Texture, data: Uint8Array, key: string|null, centre: number[]}}
  */
-function profileTexture() {
-  const data = new Uint8Array(PROFILE_SIZE * 4);
-  const texture = PIXI.Texture.fromBuffer(data, PROFILE_SIZE, 1, {
+function fieldTexture() {
+  const data = new Uint8Array(FIELD_SIZE * FIELD_SIZE * 4);
+  const texture = PIXI.Texture.fromBuffer(data, FIELD_SIZE, FIELD_SIZE, {
     scaleMode: PIXI.SCALE_MODES.NEAREST, mipmap: PIXI.MIPMAP_MODES.OFF, wrapMode: PIXI.WRAP_MODES.CLAMP,
     alphaMode: PIXI.ALPHA_MODES.NPM
   });
-  return {texture, data, key: null};
+  return {texture, data, key: null, centre: new Float32Array(2), box: new Float32Array([-1, -1, 1, 1]), molded: false};
 }
 
-function setProfile(profile, outline) {
+/** Write an outline's field into a mesh's texture (nothing to do when it is the same outline). */
+function setField(field, outline) {
   const key = outlineKey(outline);
-  if ( key === profile.key ) return;
-  profile.key = key;
-  encodeProfile(radialProfile(outline), profile.data);
-  profile.texture.baseTexture.resource?.update?.();
+  if ( key === field.key ) return;
+  field.key = key;
+  const f = outline ? shapeField(outline) : null;
+  // (An outline with no inside to speak of is drawn as the plain circle)
+  field.molded = !!f;
+  if ( !f ) return;
+  encodeField(f, field.data);
+  field.centre[0] = f.centre.x;
+  field.centre[1] = f.centre.y;
+  field.box.set([f.box.x0, f.box.y0, f.box.x1, f.box.y1]);
+  field.texture.baseTexture.resource?.update?.();
+}
+
+/** The uniforms that come from a mesh's field. */
+function fieldUniforms(field) {
+  return {uField: field.texture, uFieldBox: field.box, uCentre: field.centre, uMolded: field.molded ? 1 : 0};
 }
 
 let geometry = null;
@@ -511,17 +538,17 @@ export function createParticleMesh(preset, size, time=0) {
     .addAttribute("aVertexPosition", [0, 0, 1, 0, 1, 1, 0, 1], 2)
     .addAttribute("aUvs", [0, 0, 1, 0, 1, 1, 0, 1], 2)
     .addIndex([0, 1, 2, 0, 2, 3]);
-  const profile = profileTexture();
-  setProfile(profile, preset.outline);
-  const shader = PIXI.Shader.from(VERTEX, FRAGMENT, {...uniformsFor(preset, time), uProfile: profile.texture});
+  const field = fieldTexture();
+  setField(field, preset.outline);
+  const shader = PIXI.Shader.from(VERTEX, FRAGMENT, {...uniformsFor(preset, time), ...fieldUniforms(field)});
   const mesh = new PIXI.Mesh(geometry, shader);
   mesh.scale.set(size, size);
-  // The outline texture belongs to this mesh and goes with it
-  mesh.kpeProfile = profile;
+  // The field texture belongs to this mesh and goes with it
+  mesh.kpeField = field;
   const destroy = mesh.destroy.bind(mesh);
   mesh.destroy = options => {
-    if ( !profile.texture.destroyed ) profile.texture.destroy(true);
-    profile.texture.destroyed = true;
+    if ( !field.texture.destroyed ) field.texture.destroy(true);
+    field.texture.destroyed = true;
     return destroy(options);
   };
   return mesh;
@@ -530,5 +557,8 @@ export function createParticleMesh(preset, size, time=0) {
 /** Point a mesh at another preset (or just a new time) without recompiling. */
 export function updateParticleMesh(mesh, preset, time=0) {
   Object.assign(mesh.shader.uniforms, uniformsFor(preset, time));
-  if ( mesh.kpeProfile ) setProfile(mesh.kpeProfile, preset.outline);
+  if ( mesh.kpeField ) {
+    setField(mesh.kpeField, preset.outline);
+    Object.assign(mesh.shader.uniforms, fieldUniforms(mesh.kpeField));
+  }
 }

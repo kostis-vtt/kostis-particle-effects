@@ -3,7 +3,7 @@
 import {FLAG_EMITTERS, MODULE_ID} from "./const.js";
 import {State} from "./state.js";
 import {MoldTool} from "./mold-tool.js";
-import {restoreFor} from "./window-ui.js";
+import {WallShapeTool} from "./wall-tools.js";
 
 const api = () => game.modules.get(MODULE_ID).api;
 const playersCast = () => game.settings.get(MODULE_ID, "playersCanCast");
@@ -34,6 +34,12 @@ export function registerTools(kfp) {
     onChange: () => api().openWalls()
   });
   kfp.registerTool({
+    name: "kpeWallShape", submodule: MODULE_ID, order: 10.8,
+    title: "KPE.Tools.WallShape", icon: "fa-solid fa-draw-polygon",
+    visible: () => game.user.isGM,
+    canvas: WallShapeTool.handlers
+  });
+  kfp.registerTool({
     name: "kpePlace", submodule: MODULE_ID, order: 11,
     title: "KPE.Tools.Place", icon: "fa-solid fa-circle-nodes",
     visible: () => game.user.isGM,
@@ -41,8 +47,7 @@ export function registerTools(kfp) {
       click: async (event, p) => {
         const preset = State.current("particles");
         if ( preset ) await api().spawn(preset, pointOf(event, p));
-      },
-      deactivate: () => restoreFor("kpePlace")
+      }
     }
   });
   kfp.registerTool({
@@ -75,8 +80,7 @@ export function registerTools(kfp) {
           }
         }
         if ( best ) await api().removeSceneEmitter(best);
-      },
-      deactivate: () => restoreFor("kpeEmitter")
+      }
     }
   });
   kfp.registerTool({
@@ -87,8 +91,7 @@ export function registerTools(kfp) {
       click: async (event, p) => {
         const effect = State.current("effects");
         if ( effect ) await api().cast(effect, {point: pointOf(event, p)});
-      },
-      deactivate: () => restoreFor("kpeCast")
+      }
     }
   });
   kfp.registerTool({

@@ -138,6 +138,20 @@
         <div class="kfp-field"><label>Elevation</label><input type="number" name="token.elevation" step="1" value="{{token.elevation}}"></div>
         <div class="kfp-field"><label>Rotation (°)</label><input type="number" name="token.rotation" min="0" max="360" step="1" value="{{token.rotation}}"></div>
         <div class="kfp-field"><label>Keep upright</label><label class="kpe-check"><input type="checkbox" name="token.lockRotation" {{#if token.lockRotation}}checked{{/if}}> the image doesn't turn with the token</label></div>
+        {{#if token.particle}}
+        <div class="kfp-field"><label>Drawn</label>
+          <select name="token.layer">{{#each token.layers}}<option value="{{value}}" {{#if selected}}selected{{/if}}>{{label}}</option>{{/each}}</select>
+        </div>
+        <div class="kfp-field"><label>Players see it</label>
+          <select name="token.seen" data-tooltip="Always: drawn over walls and the fog of war, so it shows even where nobody can see">{{#each token.seen}}<option value="{{value}}" {{#if selected}}selected{{/if}}>{{label}}</option>{{/each}}</select>
+        </div>
+        <div class="kfp-field"><label>Obstacle, stops</label>
+          <select name="token.obstacle" data-tooltip="Real walls round its edge (kept in step as it moves, grows or changes shape)">{{#each token.obstacles}}<option value="{{value}}" {{#if selected}}selected{{/if}}>{{label}}</option>{{/each}}</select>
+        </div>
+        <div class="kfp-field"><label>Centre</label>
+          <button type="button" class="kfp-btn kfp-small" data-action="moldCentre" data-tooltip="Put the token's centre in the middle of its shape and fit the token round it (the shape stays where it is). Or drag the cross with the Mold tool."><i class="fa-solid fa-crosshairs" inert></i> Centre on its shape</button>
+        </div>
+        {{/if}}
         <div class="kfp-field"><label>Disposition</label>
           <select name="token.disposition">{{#each token.dispositions}}<option value="{{value}}" {{#if selected}}selected{{/if}}>{{label}}</option>{{/each}}</select>
         </div>

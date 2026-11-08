@@ -4,7 +4,7 @@
 // it. Or draw the outline in one stroke. Points are found by where the pointer is: their elements are redrawn as the
 // outline changes, and a captured pointer's clicks land on the editor itself.
 
-import {OUTLINE_NODES, OUTLINE_SHAPES, freehandOutline, insertNode, mirrorOutline, moveNode, moveOutline, nearestNode,
+import {OUTLINE_NODES, OUTLINE_SHAPES, fitOutline, freehandOutline, insertNode, mirrorOutline, moveNode, moveOutline, nearestNode,
   nearestOnOutline, normalizeOutline, outlineKey, outlinePoints, outlineShape, removeNode, setSmooth, toggleCorner} from "./outline.js";
 
 const SVG = "http://www.w3.org/2000/svg";
@@ -98,6 +98,8 @@ export class OutlineEditor {
     const o = this.#gesture?.outline ?? this.outline;
     const pts = outlinePoints(o, 16);
     this.svg.append(el("path", {class: "kpe-ol-curve", d: `M${pts.map(p => `${p.x.toFixed(4)},${p.y.toFixed(4)}`).join("L")}Z`}));
+    // The particle's centre (where the token is on the map): the middle of the preview
+    this.svg.append(el("path", {class: "kpe-ol-pivot", d: "M-0.07,0L0.07,0M0,-0.07L0,0.07"}));
     o.nodes.forEach((n, i) => {
       const attrs = {"class": `kpe-ol-node ${n.smooth > 0.5 ? "smooth" : "sharp"}`, "data-index": i};
       this.svg.append(n.smooth > 0.5 ? el("circle", {...attrs, cx: n.x, cy: n.y, r: 0.045})
@@ -257,7 +259,7 @@ export class MoldControls {
   }
 
   /**
-   * One of the outline buttons (data-action moldToggle, moldDraw, moldSharp, moldRound, moldMirror, moldReset).
+   * One of the outline buttons (data-action moldToggle, moldDraw, moldSharp, moldRound, moldMirror, moldCentre, moldReset).
    * @returns {boolean} whether the app should render again
    */
   action(name) {
@@ -276,6 +278,10 @@ export class MoldControls {
         return true;
       case "moldMirror":
         if ( base ) this.set(mirrorOutline(base), true);
+        return true;
+      case "moldCentre":
+        // The shape to the middle (where the particle's centre is), filling the square
+        if ( base ) this.set(fitOutline(base).outline, true);
         return true;
       case "moldReset":
         this.set(null, true);

@@ -2,6 +2,27 @@
 
 The module got its own repository at version 1.3.0; the entries before it are summaries.
 
+## 1.5.0
+
+- Effect walls work on Foundry's own walls, any kind (walls, doors, secret doors, windows, invisible walls): put an
+  effect on the selected walls, paint it on the walls you draw with Foundry's wall tool, or draw new walls with it as
+  a rectangle, a circle or freehand. Walls that meet share one effect; an open door leaves a gap. Tools for this are in
+  the Walls controls, and each wall's settings have an Effect field. No animator needed (it remains an option, for
+  effects that follow a token along its path).
+- Wall effects can pulse; two pulsing effects come built in. Seals made from rune circles are on walls too.
+- Molding takes any shape: arches (a ring cut in half), half circles, crescents, anything you draw. Looks follow the
+  shape's edges. New starting shapes: half circle, arch band, crescent.
+- A particle's centre can be moved: drag the cross with the Mold tool (the shape stays where it is), or centre it on
+  its shape (double-click the cross, or the manager's Centre on its shape).
+- Particles are drawn behind other tokens by default (or in front of them, if set).
+- A particle shows whenever any part of it is in view, not only its middle; or always, even through walls and fog.
+- A particle can be an obstacle: real walls round its edge stop movement, sight and light, or both, and follow it.
+  Sight and light are stopped like terrain walls: you see into it, and its own light gets out, but not through it.
+- dnd5e: particles no longer block creatures moving into or through their space (the system took them for creatures),
+  and creatures no longer block particles.
+- Placing on the map or drawing walls closes the window instead of minimizing it; it opens again as you left it,
+  unsaved edits included.
+
 ## 1.4.0
 
 - Molding: any particle can be shaped into another outline by hand (drag its points, draw it, or start from a shape),

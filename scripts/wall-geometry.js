@@ -271,6 +271,52 @@ function simplifyFlat(P, epsilon) {
 }
 
 /**
+ * Join wall segments that meet end to end into runs (a room's walls into one loop), in the order they were made: each
+ * run keeps going from its first segment's end, then back from its start. A run that comes back to its start is closed
+ * (its first point repeated at the end, like every closed piece).
+ * @param {{c: number[], order?: number}[]} segs     [x0, y0, x1, y1] each
+ * @param {number} [tolerance=1]                     How close ends must be to meet (px)
+ * @returns {{points: number[], closed: boolean}[]}
+ */
+export function chainSegments(segs, tolerance=1) {
+  const list = (segs ?? []).map((s, i) => ({c: s.c, order: s.order ?? i}))
+    .filter(s => (s.c?.length === 4) && s.c.every(Number.isFinite) && ((s.c[0] !== s.c[2]) || (s.c[1] !== s.c[3])))
+    .sort((a, b) => a.order - b.order);
+  const key = (x, y) => `${Math.round(x / tolerance)},${Math.round(y / tolerance)}`;
+  const ends = new Map();
+  list.forEach((s, i) => {
+    for ( const k of new Set([key(s.c[0], s.c[1]), key(s.c[2], s.c[3])]) ) ends.set(k, [...(ends.get(k) ?? []), i]);
+  });
+  const used = new Uint8Array(list.length);
+  const next = (x, y) => (ends.get(key(x, y)) ?? []).find(i => !used[i]) ?? -1;
+  const out = [];
+  for ( let i = 0; i < list.length; i++ ) {
+    if ( used[i] ) continue;
+    used[i] = 1;
+    const pts = [[list[i].c[0], list[i].c[1]], [list[i].c[2], list[i].c[3]]];
+    for ( let j = next(...pts.at(-1)); j >= 0; j = next(...pts.at(-1)) ) {
+      used[j] = 1;
+      const c = list[j].c;
+      pts.push(key(c[0], c[1]) === key(...pts.at(-1)) ? [c[2], c[3]] : [c[0], c[1]]);
+    }
+    for ( let j = next(...pts[0]); j >= 0; j = next(...pts[0]) ) {
+      used[j] = 1;
+      const c = list[j].c;
+      pts.unshift(key(c[2], c[3]) === key(...pts[0]) ? [c[0], c[1]] : [c[2], c[3]]);
+    }
+    const closed = (pts.length > 3) && (key(...pts[0]) === key(...pts.at(-1)));
+    if ( closed ) pts[pts.length - 1] = [...pts[0]];
+    out.push({points: pts.flat(), closed});
+  }
+  return out;
+}
+
+/** A path's points with the ones that add little left out (Ramer–Douglas–Peucker), as a flat list. */
+export function simplifyPath(points, tolerance) {
+  return simplifyFlat(Float64Array.from(points), tolerance).flat();
+}
+
+/**
  * Straight segments that follow a track closely (for real Foundry walls).
  * @param {object} track       A measured track
  * @param {number} tolerance   Allowed deviation (px)

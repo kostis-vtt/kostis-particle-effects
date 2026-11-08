@@ -1,10 +1,12 @@
-// The Effect Walls manager: every effect wall on the scene, new ones drawn with the animator's tools or put on an
-// existing path, and a full editor (look edited live on the map, how it appears, what it blocks, its particles).
+// The Effect Walls manager: every effect wall on the scene, new ones drawn as Foundry walls (with Foundry's wall tool or
+// as a shape), put on the selected walls or along an animator path, and a full editor (look edited live on the map,
+// how it appears, what it blocks, its particles).
 
 import {ANIMATOR_ID, HUB_ID, MODULE_ID, MODULE_TITLE} from "./const.js";
 import {LINE_STYLES} from "./line-shader.js";
 import {BLOCKS, MAX_LAYERS, REVEAL_MODES, normalizeLayer, normalizeWall} from "./wall-presets.js";
-import {EffectWalls, sceneWalls} from "./effect-walls.js";
+import {EffectWalls, sceneWalls, wallsOf} from "./effect-walls.js";
+import {WALL_SHAPES, WallShapeTool} from "./wall-tools.js";
 import {Walls} from "./walls-api.js";
 import {Library} from "./library.js";
 import {PALETTE_PRESETS} from "./presets.js";
@@ -13,22 +15,12 @@ import {wallThumbnail} from "./wall-render.js";
 import {Preview} from "./preview.js";
 import {selectedTokens} from "./selection.js";
 import {remember} from "./undo.js";
-import {ChoiceGuard, collapseUntilDrawn, finishMapWork, rememberPosition, savePosition, savedPosition} from "./window-ui.js";
+import {ChoiceGuard, closeForMapWork, rememberPosition, savePosition, savedPosition} from "./window-ui.js";
 
 const {ApplicationV2, HandlebarsApplicationMixin, DialogV2} = foundry.applications.api;
 const kaa = () => (game.modules.get(ANIMATOR_ID)?.active ? game.modules.get(ANIMATOR_ID).api : null);
 const fmt = (v, step) => (step >= 1 ? String(Math.round(v)) : Number(v).toFixed(step >= 0.1 ? 1 : 2));
 
-export const DRAW_TOOLS = {
-  pen: {label: "Pen (click points, drag curves)", icon: "fa-solid fa-pen-nib"},
-  freehand: {label: "Freehand", icon: "fa-solid fa-signature"},
-  rect: {label: "Rectangle (a sealed room)", icon: "fa-regular fa-square"},
-  ellipse: {label: "Circle / ellipse", icon: "fa-regular fa-circle"},
-  polygon: {label: "Polygon / star", icon: "fa-solid fa-draw-polygon"},
-  figure8: {label: "Figure eight", icon: "fa-solid fa-infinity"},
-  spiral: {label: "Spiral", icon: "fa-solid fa-hurricane"},
-  wave: {label: "Wave / zig-zag", icon: "fa-solid fa-wave-square"}
-};
 
 export class WallManager extends HandlebarsApplicationMixin(ApplicationV2) {
 
@@ -42,7 +34,10 @@ export class WallManager extends HandlebarsApplicationMixin(ApplicationV2) {
     actions: {
       pickRow: WallManager.#onRow,
       drawNew: WallManager.#onDraw,
+      applyNew: WallManager.#onApplyNew,
       attachNew: WallManager.#onAttach,
+      selectWalls: WallManager.#onSelectWalls,
+      removeWithWalls: WallManager.#onRemoveWithWalls,
       undo: WallManager.#onUndo,
       openStudio: WallManager.#onStudio,
       editPath: WallManager.#onEditPath,
@@ -84,7 +79,7 @@ export class WallManager extends HandlebarsApplicationMixin(ApplicationV2) {
   /** Unsaved look edits of the selected wall (shown live on the map). */
   #draft = null;
 
-  #new = {preset: "builtin-wall-of-fire", tool: "pen", path: ""};
+  #new = {preset: "builtin-wall-of-fire", tool: "walls", path: ""};
 
   /** The preset chosen in "Start from". */
   #loadChoice = null;
@@ -128,16 +123,18 @@ export class WallManager extends HandlebarsApplicationMixin(ApplicationV2) {
       }
     };
     ctx.rows = walls.map(w => {
-      const anim = anims.find(a => a.id === w.source.animId);
+      const anim = w.source.kind === "path" ? anims.find(a => a.id === w.source.animId) : null;
+      const count = w.source.kind === "walls" ? wallsOf(w.id, scene).length : 0;
       return {
         id: w.id, name: w.name, thumb: thumb(w.look), path: anim?.name ?? null, missing: !anim,
+        onWalls: w.source.kind === "walls", count, one: count === 1,
         mode: REVEAL_MODES[w.reveal.mode]?.label, modeIcon: REVEAL_MODES[w.reveal.mode]?.icon,
         blocks: w.blocks !== "none", blocksLabel: BLOCKS[w.blocks], hidden: w.hidden, selected: w.id === this.#selected,
         style: LINE_STYLES[w.look.style]?.label
       };
     });
     ctx.presets = Library.all("walls").map(p => ({value: p.id, label: `${p.name}${p.builtin ? "" : " ★"}`, selected: p.id === this.#new.preset}));
-    ctx.tools = Object.entries(DRAW_TOOLS).map(([k, t]) => ({value: k, label: t.label, selected: k === this.#new.tool}));
+    ctx.tools = Object.entries(WALL_SHAPES).map(([k, t]) => ({value: k, label: t.label, selected: k === this.#new.tool}));
     ctx.paths = anims.map(a => ({value: a.id, label: `${a.name}${a.tokens.length ? ` (${a.tokens.length} token${a.tokens.length === 1 ? "" : "s"})` : ""}`,
       selected: a.id === this.#new.path}));
 
@@ -145,13 +142,15 @@ export class WallManager extends HandlebarsApplicationMixin(ApplicationV2) {
     if ( cur ) {
       const item = this.#draft ? normalizeWall({...cur, ...this.#draft, look: {...cur.look, ...(this.#draft.look ?? {})},
         reveal: {...cur.reveal, ...(this.#draft.reveal ?? {})}}) : cur;
-      const anim = anims.find(a => a.id === cur.source.animId);
+      const anim = cur.source.kind === "path" ? anims.find(a => a.id === cur.source.animId) : null;
+      const count = cur.source.kind === "walls" ? wallsOf(cur.id, scene).length : 0;
       const tokenIds = new Set([...(anim?.tokens ?? []), ...selectedTokens().map(t => t.id)]);
       const tokens = scene.tokens.contents.map(t => ({id: t.id, name: `${t.name}${tokenIds.has(t.id) ? " ●" : ""}`}))
         .sort((a, b) => Number(b.name.endsWith("●")) - Number(a.name.endsWith("●")) || a.name.localeCompare(b.name));
       const win = EffectWalls.windowOf(cur.id);
       ctx.wall = {
-        id: cur.id, name: item.name, hidden: cur.hidden, path: anim?.name ?? null, missing: !anim, animId: cur.source.animId,
+        id: cur.id, name: item.name, hidden: cur.hidden, path: anim?.name ?? null, missing: !anim, animId: cur.source.animId ?? null,
+        onWalls: cur.source.kind === "walls", count, one: count === 1,
         dirty: !!this.#draft, w: wallEditorContext(item, {tokens}),
         lengthSq: win ? Math.round((win.length / scene.dimensions.size) * 10) / 10 : null,
         loop: win?.closed ?? false,
@@ -198,18 +197,13 @@ export class WallManager extends HandlebarsApplicationMixin(ApplicationV2) {
   }
 
   /** @override */
-  async close(options={}) {
-    // Escape while this window is tucked away for map work ends that work and brings it back (instead of closing it)
-    if ( options.closeKey && finishMapWork(this) ) return this;
-    return super.close(options);
-  }
-
-  /** @override */
   _onClose(options) {
     super._onClose(options);
     savePosition(this);
-    if ( this.#selected ) EffectWalls.preview(this.#selected, null);
     this.#preview.destroy();
+    // Closed for map work: the same manager (with its unsaved edits, still shown on the map) opens again
+    if ( options?.mapWork ) return;
+    if ( this.#selected ) EffectWalls.preview(this.#selected, null);
     WallManager.#instance = null;
   }
 
@@ -299,12 +293,33 @@ export class WallManager extends HandlebarsApplicationMixin(ApplicationV2) {
     this.render();
   }
 
-  static async #onDraw() {
-    const wall = await Walls.draw(this.#new.preset, {tool: this.#new.tool});
+  /** Draw new walls with the chosen effect: Foundry's own wall tool, or a shape dragged on the map. */
+  static #onDraw() {
+    if ( WallShapeTool.start(this.#new.preset, this.#new.tool) ) closeForMapWork(this);
+  }
+
+  /** Put the chosen effect on the walls selected on the Walls layer. */
+  static async #onApplyNew() {
+    const walls = (canvas.walls?.controlled ?? []).map(w => w.document);
+    if ( !walls.length ) return ui.notifications.warn("KPE.Warn.SelectWalls", {localize: true});
+    const wall = await Walls.apply(this.#new.preset, walls);
     if ( wall ) this.#select(wall.id);
     this.render();
-    // Out of the way while the path is drawn; back once it has a shape
-    if ( wall ) collapseUntilDrawn(this, wall.source.animId);
+  }
+
+  /** Select the effect's walls on the map. */
+  static #onSelectWalls() {
+    if ( this.#selected ) Walls.select(this.#selected);
+  }
+
+  static async #onRemoveWithWalls() {
+    const ok = await DialogV2.confirm({window: {title: "Remove effect and walls"},
+      content: "<p>Remove this effect <strong>and</strong> the walls it is on? (Ctrl+Z brings both back.)</p>"});
+    if ( !ok ) return;
+    if ( this.#selected ) EffectWalls.preview(this.#selected, null);
+    this.#draft = null;
+    await Walls.remove(this.#selected, {withWalls: true});
+    this.render();
   }
 
   static async #onAttach() {
@@ -326,7 +341,10 @@ export class WallManager extends HandlebarsApplicationMixin(ApplicationV2) {
 
   static #onEditPath() {
     const w = Walls.get(this.#selected);
-    if ( w?.source.animId ) kaa()?.draw(w.source.animId, "edit");
+    if ( w?.source.animId ) {
+      kaa()?.draw(w.source.animId, "edit");
+      closeForMapWork(this);
+    }
   }
 
   /** Make every point of the wall's path a sharp corner (a room) or a round curve (data-smooth 0 or 1). */

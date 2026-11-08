@@ -1,6 +1,7 @@
 // Kostis's Particle Effects — entry point. Part of the Kostis's Flying Paths family (requires the hub module).
 
-import {ANIMATOR_ID, DEL, FLAG_AURAS, FLAG_EMITTERS, FLAG_PARTICLE, FLAG_SPAWN, FLAG_WALLS, HUB_ID, MODULE_ID, NO_HISTORY, SOCKET} from "./const.js";
+import {ANIMATOR_ID, DEL, FLAG_AURAS, FLAG_EMITTERS, FLAG_PARTICLE, FLAG_SPAWN, FLAG_WALLS, FLAG_WALL_EFFECT, HUB_ID, MODULE_ID, NO_HISTORY,
+  SOCKET} from "./const.js";
 import {Library} from "./library.js";
 import {ParticleTokens} from "./tokens.js";
 import {Auras, normalizeAura} from "./auras.js";
@@ -18,6 +19,9 @@ import {WallManager} from "./wall-manager.js";
 import {REPLACE, copies, recreate, remember, removeTokens, restore, snapshot} from "./undo.js";
 import {playerCast, playerRestore, playerScene, playerSpawn} from "./relay-checks.js";
 import {SETTING_ACTOR, repairParticleActor} from "./ownership.js";
+import {ParticleDisplay} from "./display.js";
+import {ParticleObstacles} from "./obstacles.js";
+import {WallPainter, addWallConfigField, addWallControls} from "./wall-tools.js";
 
 /** Resolve token references (tokens, documents, ids) on the viewed scene. */
 function docsOf(tokens) {
@@ -175,6 +179,8 @@ const api = {
 
   /** Make sure a look exists as an image file; returns its path. */
   bake: preset => bake(Library.get("particles", preset)),
+  /** Bring a scene's obstacle walls in line with its particles now (the active GM keeps them in step anyway). */
+  syncObstacles: scene => ParticleObstacles.sync(scene ?? canvas.scene),
   state: State
 };
 
@@ -334,13 +340,33 @@ Hooks.on("renderTokenHUD", (hud, html) => {
 });
 
 // Tokens capture their double-click check when they are drawn, and the first scene is drawn before "ready"
-Hooks.once("setup", () => patchDoubleClick());
+Hooks.once("setup", () => {
+  patchDoubleClick();
+  ParticleDisplay.patch();
+});
+
+// Behind other tokens, seen through walls: settled after Foundry has refreshed the token
+Hooks.on("refreshToken", token => ParticleDisplay.refresh(token));
+
+// dnd5e: particles are linked to an NPC actor, so its rules made them block creatures that move through their space
+// (and be blocked by them). Effects take up no space.
+const isParticle = doc => !!doc?.getFlag?.(MODULE_ID, FLAG_PARTICLE);
+for ( const hook of ["dnd5e.determineOccupiedGridSpaceBlocking", "dnd5e.determineOccupiedGridSpaceDifficult"] ) {
+  Hooks.on(hook, (_space, token, _options, found) => {
+    if ( !(found instanceof Set) ) return;
+    if ( isParticle(token?.document) ) return found.clear();
+    for ( const t of [...found] ) if ( isParticle(t?.document) ) found.delete(t);
+  });
+}
 
 Hooks.once("ready", () => {
   repairParticleActor().catch(err => console.error(`${MODULE_ID} | particle actor`, err));
   EffectWallBlocks.start();
-  // Walls that finished growing (or changed) while no GM was here
-  for ( const scene of game.scenes ) EffectWallBlocks.sync(scene);
+  // Walls that finished growing (or changed) while no GM was here, and obstacles that moved meanwhile
+  for ( const scene of game.scenes ) {
+    EffectWallBlocks.sync(scene);
+    ParticleObstacles.sync(scene);
+  }
   LiveTextures.fps = game.settings.get(MODULE_ID, "fps");
   LiveTextures.quality = Number(game.settings.get(MODULE_ID, "quality")) || 1;
   game.socket.on(SOCKET, msg => Emitters.onSocket(msg));
@@ -378,6 +404,7 @@ Hooks.on("drawToken", token => {
 
 Hooks.on("destroyToken", token => {
   ParticleTokens.forget(token);
+  ParticleDisplay.forget(token);
   if ( !token.isPreview ) Auras.forget(token.id);
 });
 
@@ -386,22 +413,42 @@ Hooks.on("updateToken", (doc, changed) => {
   if ( (touches(changed) || resized) && doc.object && (doc.parent === canvas.scene) ) {
     ParticleTokens.apply(doc.object);
     Auras.sync(doc.object);
-    if ( touches(changed) ) Emitters.sync();
+    if ( touches(changed) ) {
+      Emitters.sync();
+      // Foundry redraws nothing for a change of flags: drawing order and who sees it may have changed
+      doc.object.renderFlags.set({refreshState: true, refreshVisibility: true});
+    }
   }
   if ( foundry.utils.hasProperty(changed, `flags.${ANIMATOR_ID}`) ) Janitor.onUpdateToken(doc, changed);
 });
 
 Hooks.on("createToken", doc => {
   if ( (doc.parent === canvas.scene) && doc.getFlag(MODULE_ID, FLAG_EMITTERS) ) setTimeout(() => Emitters.sync(), 0);
+  if ( doc.getFlag(MODULE_ID, FLAG_PARTICLE) ) ParticleObstacles.schedule(doc.parent);
 });
 
 Hooks.on("deleteToken", (doc, options) => {
   Janitor.onDeleteToken(doc, options);
   if ( (doc.parent === canvas.scene) && doc.getFlag(MODULE_ID, FLAG_EMITTERS) ) Emitters.sync();
+  if ( doc.getFlag(MODULE_ID, FLAG_PARTICLE) ) ParticleObstacles.schedule(doc.parent);
 });
 
-// Effect walls follow their animator paths: redraw when the walls or the paths change. Real walls are kept in step on
-// every scene (a GM may change walls on a scene the active GM isn't looking at).
+// Obstacles follow their particles: where they are, how big, turned, their shape and what they stop
+const SHAPE_KEYS = ["x", "y", "width", "height", "rotation", "lockRotation", "texture", "level"];
+Hooks.on("updateToken", (doc, changed) => {
+  // (A token that stopped being a particle may still have walls to take away)
+  if ( touches(changed) ) return ParticleObstacles.schedule(doc.parent);
+  if ( doc.getFlag(MODULE_ID, FLAG_PARTICLE) && SHAPE_KEYS.some(k => k in changed) ) ParticleObstacles.schedule(doc.parent);
+});
+
+// Effects on Foundry's walls: tools in the Walls controls, a field in each wall's settings, and the walls you draw
+// while painting get the effect
+Hooks.on("getSceneControlButtons", controls => addWallControls(controls));
+Hooks.on("renderWallConfig", (app, element) => addWallConfigField(app, element));
+Hooks.on("preCreateWall", (doc, data, options, userId) => WallPainter.onPreCreate(doc, data, options, userId));
+
+// Effect walls follow their walls or animator paths: redraw when the walls or the paths change. Real walls are kept in
+// step on every scene (a GM may change walls on a scene the active GM isn't looking at).
 const wallsShown = foundry.utils.debounce(() => {
   EffectWalls.sync();
   WallManager.instance?.render();
@@ -414,6 +461,14 @@ const blocksChanged = scene => {
     EffectWallBlocks.sync(scene);
   }, 120));
 };
+
+// A wall that carries an effect (or did) was made, moved, opened or removed
+const carries = (doc, changed) => !!doc.getFlag?.(MODULE_ID, FLAG_WALL_EFFECT) || (changed && foundry.utils.hasProperty(changed, `flags.${MODULE_ID}`));
+for ( const hook of ["createWall", "updateWall", "deleteWall"] ) {
+  Hooks.on(hook, (doc, changed) => {
+    if ( (doc.parent === canvas.scene) && carries(doc, hook === "updateWall" ? changed : null) ) wallsShown();
+  });
+}
 
 Hooks.on("updateScene", (scene, changed) => {
   const walls = foundry.utils.hasProperty(changed, `flags.${MODULE_ID}.${FLAG_WALLS}`) || foundry.utils.hasProperty(changed, `flags.${ANIMATOR_ID}`);

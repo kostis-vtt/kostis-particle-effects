@@ -32,7 +32,11 @@ function layerContext(layer, i, look) {
  */
 export function wallEditorContext(item, {tokens=[]}={}) {
   const r = item.reveal;
+  // On Foundry walls: what it stops is the walls' own business, and there is no token path to follow
+  const onWalls = item.source?.kind === "walls";
+  const modes = onWalls ? Object.fromEntries(Object.entries(REVEAL_MODES).filter(([k]) => k !== "follow")) : REVEAL_MODES;
   return {
+    onWalls,
     styles: options(LINE_STYLES, item.look.style),
     palette: item.look.palette.map((c, i) => ({i, value: c})),
     palettes: Object.entries(PALETTE_PRESETS).map(([key, colors]) => ({key, gradient: `linear-gradient(90deg, ${colors.join(", ")})`})),
@@ -41,7 +45,7 @@ export function wallEditorContext(item, {tokens=[]}={}) {
     layers: (item.look.layers ?? []).map((l, i) => layerContext(l, i, item.look)),
     canAddLayer: (item.look.layers ?? []).length < MAX_LAYERS,
     layerKinds: Object.entries(LAYER_KINDS).map(([value, k]) => ({value, label: k.add, icon: k.icon})),
-    modes: options(REVEAL_MODES, r.mode),
+    modes: options(modes, r.mode),
     directions: options(DIRECTIONS, r.direction),
     thens: options(r.mode === "train" ? TRAIN_THEN : GROW_THEN, r.then),
     isGrow: r.mode === "grow",
@@ -52,7 +56,7 @@ export function wallEditorContext(item, {tokens=[]}={}) {
     tokens: [{value: "", label: "Choose a token…", selected: !r.token},
       ...tokens.map(t => ({value: t.id, label: t.name, selected: t.id === r.token}))],
     blocks: options(BLOCKS, item.blocks),
-    blocksNote: (item.blocks !== "none") && !["full", "grow"].includes(r.mode),
+    blocksNote: !onWalls && (item.source?.kind === "path") && (item.blocks !== "none") && !["full", "grow"].includes(r.mode),
     emitters: [{value: "", label: "None", selected: !item.emitter},
       ...Library.all("emitters").filter(e => !e.oneShot).map(e => ({value: e.id, label: `${e.name}${e.builtin ? "" : " ★"}`, selected: e.id === item.emitter}))],
     emitterRate: item.emitterRate,
