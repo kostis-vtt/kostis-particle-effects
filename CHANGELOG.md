@@ -53,6 +53,25 @@ The module got its own repository at version 1.3.0; the entries before it are su
 - Hex grids: particles, their walls and their casts line up with Foundry's tokens.
 - dnd5e: using an item whose effect flies at targets, with none targeted, plays nothing (no warning).
 - An effect on walls whose walls were all deleted is no longer listed (it is forgotten after a reload).
+- The window no longer leaves a collapsed, blank box behind when it gets out of the way for map work, and it comes
+  back as you left it when you press Done (or Back to the window) in the tool's guide. Shaping a motion, making a
+  seal, and the new Mold on the map / Draw on the map buttons also hand the map over. Every map tool's guide has Undo.
+- The window stays dark in the light interface theme; icon-only buttons are labelled for screen readers.
+- Cast in the studio with nobody targeted hands over to the Cast tool (right-click who it hits, then click). Help
+  texts and tips say what the buttons really do.
+- Obstacle walls: hiding or showing a particle (or changing who controls it) updates them at once; a wall made a door
+  or brought back twice by Foundry's own Ctrl+Z is put right; they follow an animator path once a second (each move
+  makes every player's screen work its lights and vision out again), and are simplified to a tenth of a square, so
+  fewer walls for every light and sight to test. A player's particle with too many points keeps its shape with
+  fewer of them, and the manager says when this applies.
+- Faster: an animator change redraws only the effect walls along the animations it changed; module scene changes no
+  longer redraw the Scenes sidebar; looks off the screen aren't redrawn and use smaller textures when zoomed out;
+  effect-wall ribbons off the screen aren't drawn; the library is worked out once until it changes (also before it
+  was first saved).
+- Bursts from other screens are trusted by who Foundry says sent them, not by what the message says.
+- pf2e: particles keep their own size; the shared "Particles" actor never takes a player character's type.
+- A "seen always" particle you control is always shown to you. Players can bring back (undo) a particle they were
+  given control of, not only ones they made. The Shape motion button is the GM's.
 - The manager's editor has tabs for each part of a particle: Look, Shape (a bigger drawing area, the centre), Collision,
   Seen (drawing order, opacity, who sees it), Control (who moves and changes it, its side), Token, Auras & emitters,
   Motion, Lifetime. The studio's particle editor has the same parts.

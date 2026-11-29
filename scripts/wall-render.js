@@ -19,7 +19,10 @@ export function wallMeshes(track, look) {
       .addAttribute("aUv", r.uvs, 2)
       .addIndex(r.indices);
     const shader = PIXI.Shader.from(LINE_VERTEX, LINE_FRAGMENT, lineUniforms(look, null, track, 0));
-    return new PIXI.Mesh(geometry, shader);
+    const mesh = new PIXI.Mesh(geometry, shader);
+    // (Off the screen: not drawn)
+    mesh.cullable = true;
+    return mesh;
   });
 }
 

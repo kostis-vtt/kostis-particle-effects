@@ -10,6 +10,7 @@ import {WallShapeTool} from "./wall-tools.js";
 import {CollisionTool} from "./collision-tool.js";
 import {Ghost} from "./ghost.js";
 import {selectTokens, selectedTokens, tokenAt} from "./selection.js";
+import {reopenAfterMapWork} from "./window-ui.js";
 
 const api = () => game.modules.get(MODULE_ID).api;
 const refreshGuide = () => game.modules.get(HUB_ID)?.api?.guide?.refresh?.();
@@ -51,7 +52,31 @@ export function toggleTarget(token) {
 const chooseIn = (label, view, tab) => ({label, icon: "fa-solid fa-wand-sparkles",
   hint: "Pick it in the window (or drag one from there straight onto the map)", run: () => api().openWindow({view, tab})});
 
+/** What every map tool's guide has: Undo, and the way back to the window. */
+function commonActions() {
+  const history = game.modules.get(HUB_ID)?.api?.history;
+  const step = history?.peek?.();
+  return [
+    {label: "Undo", icon: "fa-solid fa-rotate-left", disabled: !step, hint: step ? `Undo: ${step.label}` : "Nothing to undo",
+      run: () => history?.undo?.()},
+    {label: "Back to the window", icon: "fa-solid fa-window-restore", hint: "The Particle Effects window, as you left it",
+      run: () => api().openWindow()}
+  ];
+}
+
+/** A map tool's guide with the common buttons added. */
+const withCommon = help => () => {
+  const h = typeof help === "function" ? help() : help;
+  return h ? {...h, actions: [...(h.actions ?? []), ...commonActions()]} : h;
+};
+
 export function registerTools(kfp) {
+  /** A map tool: its guide has Undo and Back to the window, and its Done brings back the window it was started from. */
+  const mapTool = def => kfp.registerTool({...def, help: withCommon(def.help), done: () => {
+    kfp.activateTool("kfpSelect");
+    reopenAfterMapWork();
+  }});
+
   kfp.registerTool({
     name: "kpeWindow", submodule: MODULE_ID, order: 10, button: true,
     title: "KPE.Tools.Window", icon: "fa-solid fa-wand-sparkles",
@@ -64,7 +89,7 @@ export function registerTools(kfp) {
   });
 
   // Making things
-  kfp.registerTool({
+  mapTool({
     name: "kpePlace", submodule: MODULE_ID, order: 11,
     title: "KPE.Tools.Place", icon: "fa-solid fa-circle-nodes",
     visible: () => game.user.isGM || playersCast(),
@@ -89,7 +114,7 @@ export function registerTools(kfp) {
       deactivate: () => Ghost.hide()
     }
   });
-  kfp.registerTool({
+  mapTool({
     name: "kpeCast", submodule: MODULE_ID, order: 12,
     title: "KPE.Tools.Cast", icon: "fa-solid fa-wand-magic-sparkles",
     visible: () => game.user.isGM || playersCast(),
@@ -148,7 +173,7 @@ export function registerTools(kfp) {
       }
     }
   });
-  kfp.registerTool({
+  mapTool({
     name: "kpeEmitter", submodule: MODULE_ID, order: 13,
     title: "KPE.Tools.Emitter", icon: "fa-solid fa-fire-flame-curved",
     visible: () => game.user.isGM,
@@ -192,7 +217,7 @@ export function registerTools(kfp) {
       deactivate: () => Ghost.hide()
     }
   });
-  kfp.registerTool({
+  mapTool({
     name: "kpeWallShape", submodule: MODULE_ID, order: 14,
     title: "KPE.Tools.WallShape", icon: "fa-solid fa-draw-polygon",
     visible: () => game.user.isGM,
@@ -201,14 +226,14 @@ export function registerTools(kfp) {
   });
 
   // Changing them
-  kfp.registerTool({
+  mapTool({
     name: "kpeMold", submodule: MODULE_ID, order: 15,
     title: "KPE.Tools.Mold", icon: "fa-solid fa-hand",
     visible: () => game.user.isGM || playersCast(),
     help: () => MoldTool.help(),
     canvas: MoldTool.handlers
   });
-  kfp.registerTool({
+  mapTool({
     name: "kpeCollision", submodule: MODULE_ID, order: 16,
     title: "KPE.Tools.Collision", icon: "fa-solid fa-person-walking-dashed-line-arrow-right",
     visible: () => game.user.isGM || playersCast(),

@@ -11,7 +11,7 @@ import {Library} from "./library.js";
 import {ParticleTokens} from "./tokens.js";
 import {bake, thumbnail} from "./textures.js";
 import {Preview} from "./preview.js";
-import {selectedTokens} from "./selection.js";
+import {selectTokens, selectedTokens} from "./selection.js";
 import {CONTROL_MODES, controlOf, setControl} from "./ownership.js";
 import {PLACE, copies, recreate, remember, removeTokens, restore, snapshot} from "./undo.js";
 import {MoldControls, outlineToolsContext} from "./outline-editor.js";
@@ -19,6 +19,7 @@ import {particleToSeal} from "./seal.js";
 import {centreUpdate, frameOf, toWorld} from "./shape-frame.js";
 import {CollisionControls} from "./collision-editor.js";
 import {saveCollision} from "./collision-tool.js";
+import {PLAYER_COLLISION, isPlayerOwned, overPlayerLimits} from "./obstacles.js";
 import {lineSegments, normalizeCollision} from "./collision.js";
 import {LOOK_GROUPS, VIEW_ACTIONS, WindowView, closeForMapWork, fmt, help, registerView, selectOptions, viewsContext} from "./window-ui.js";
 
@@ -54,7 +55,8 @@ export class ParticleManager extends WindowView(HandlebarsApplicationMixin(Appli
 
   static DEFAULT_OPTIONS = {
     id: "kpe-manager",
-    classes: ["kfp-app", "kpe-studio", "kpe-manager"],
+    // (Always dark: the family's colours are made for it, whatever the interface theme)
+    classes: ["themed", "theme-dark", "kfp-app", "kpe-studio", "kpe-manager"],
     window: {title: `${MODULE_TITLE}: Scene particles`, icon: "fa-solid fa-list-check", resizable: true},
     position: {width: 960, height: 700},
     actions: {
@@ -103,7 +105,9 @@ export class ParticleManager extends WindowView(HandlebarsApplicationMixin(Appli
       colClear: ParticleManager.#onCollision,
       colClose: ParticleManager.#onCollision,
       colRemove: ParticleManager.#onCollision,
-      makeSeal: ParticleManager.#onMakeSeal
+      makeSeal: ParticleManager.#onMakeSeal,
+      moldOnMap: ParticleManager.#onMoldOnMap,
+      collisionOnMap: ParticleManager.#onCollisionOnMap
     }
   };
 
@@ -361,7 +365,13 @@ export class ParticleManager extends WindowView(HandlebarsApplicationMixin(Appli
     ctx.tab = this.#tab;
     // Drawing tabs get a big preview to draw on
     ctx.bigStage = ["shape", "collision"].includes(this.#tab) && parts.length > 0;
-    if ( this.#tab === "collision" ) ctx.collision = this.#collision.context();
+    if ( this.#tab === "collision" ) {
+      ctx.collision = this.#collision.context();
+      // (Players control it: its walls keep to players' limits)
+      const parts = this.#particles();
+      ctx.collision.playerLimit = parts.some(d => isPlayerOwned(d) && overPlayerLimits(normalizePreset(d.getFlag(MODULE_ID, FLAG_PARTICLE).preset).collision))
+        ? game.i18n.format("KPE.Warn.PlayerCollision", {lines: PLAYER_COLLISION.lines, points: PLAYER_COLLISION.points}) : null;
+    }
 
     // Look
     const draft = this.#lookDraft();
@@ -481,7 +491,7 @@ export class ParticleManager extends WindowView(HandlebarsApplicationMixin(Appli
   }
 
   /** @override (closed for map work, the same manager, its unsaved look still shown on the map, opens again) */
-  _tearDown() {
+  _onViewClose() {
     this.#mold.destroy();
     this.#collision.destroy();
     this.#clearCollisionLines();
@@ -756,7 +766,27 @@ export class ParticleManager extends WindowView(HandlebarsApplicationMixin(Appli
     const preset = this.#draft?._dirty ? normalizePreset(this.#draft) : null;
     this.#dropDraft();
     const wall = await particleToSeal(parts[0], {preset});
-    if ( wall ) this.render();
+    // (Then its walls are dragged over the room on the map: the window gets out of the way)
+    if ( wall ) closeForMapWork(this);
+  }
+
+  /** Shape the selected particle right where it stands: the Mold tool, with it picked. */
+  static #onMoldOnMap() {
+    this.#toolOnMap("kpeMold");
+  }
+
+  /** Draw the selected particle's collision lines on the map: the Collision tool, with it picked. */
+  static #onCollisionOnMap() {
+    this.#toolOnMap("kpeCollision");
+  }
+
+  #toolOnMap(tool) {
+    const doc = this.#particles()[0];
+    if ( !doc?.object || !doc.isOwner ) return;
+    // (The tool starts on the selected particle)
+    selectTokens([doc.object]);
+    closeForMapWork(this);
+    game.modules.get(HUB_ID)?.api?.activateTool(tool);
   }
 
   static #onTab(_event, target) {

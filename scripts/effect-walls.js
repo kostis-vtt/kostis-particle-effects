@@ -62,9 +62,18 @@ export function trackOf(wall, scene=canvas.scene, groups=null) {
   if ( !api || !wall.source.animId ) return null;
   const anim = api.getAnimation(wall.source.animId, scene);
   if ( !anim ) return null;
-  const track = measureTrack(api.track(anim, {scene}));
-  return track.length > 0 ? {track, sig: trackSignature(track)} : null;
+  // (The animator hands out the same object until the animation changes: its track is worked out once)
+  let geo = tracks.get(anim);
+  if ( geo === undefined ) {
+    const track = measureTrack(api.track(anim, {scene}));
+    geo = track.length > 0 ? {track, sig: trackSignature(track)} : null;
+    tracks.set(anim, geo);
+  }
+  return geo;
 }
+
+/** Tracks of animations worked out lately (by the animation object, which changes when the animation does). */
+const tracks = new WeakMap();
 
 /** A short fingerprint of a track's shape (meshes are only rebuilt when the shape itself changes). */
 function trackSignature(track) {
@@ -111,8 +120,12 @@ export class EffectWalls {
     else this.#stop();
   }
 
-  /** Bring the drawn walls in line with the scene. */
-  static sync() {
+  /**
+   * Bring the drawn walls in line with the scene.
+   * @param {object} [options]
+   * @param {Set<string>} [options.anims]   Only the walls along these animations changed (the rest stay as they are)
+   */
+  static sync({anims=null}={}) {
     if ( !canvas?.ready ) return this.clear();
     const scene = canvas.scene;
     const defs = sceneWalls(scene).map(d => this.#effective(d));
@@ -120,6 +133,11 @@ export class EffectWalls {
     const groups = wallGroups(scene);
     const wanted = new Set();
     for ( const def of defs ) {
+      const along = (def.source.kind === "path") && anims?.has(def.source.animId);
+      if ( anims && !along ) {
+        if ( this.#entries.has(def.id) ) wanted.add(def.id);
+        continue;
+      }
       if ( this.#syncOne(def, scene, grid, groups) ) wanted.add(def.id);
     }
     for ( const id of [...this.#entries.keys()] ) {
@@ -338,12 +356,12 @@ export function sensesFor(blocks, {limited=false}={}) {
  * Wall data for a blocking mode. The flag names the effect wall and the animator path it follows (other modules read
  * `animId`: Auto-Patrol lets a patrol walk through walls painted along its own route).
  */
-function wallData(c, def, sig) {
+function wallData(c, def, sig, count) {
   return {
-    c, ...sensesFor(def.blocks),
+    c, ...sensesFor(def.blocks), door: 0, dir: 0,
     // On a scene with levels, only on the effect wall's own level (no levels = every level)
     levels: def.level ? [def.level] : [],
-    flags: {[MODULE_ID]: {effectWall: {id: def.id, sig, animId: def.source.animId ?? null}}}
+    flags: {[MODULE_ID]: {effectWall: {id: def.id, sig, count, animId: def.source.animId ?? null}}}
   };
 }
 
@@ -396,14 +414,16 @@ export class EffectWallBlocks {
       const wanted = api && (def.source.kind === "path") && (def.blocks !== "none") && !def.hidden && standsComplete(def, elapsedOf(def));
       const geo = wanted ? trackOf(def, scene, groups) : null;
       if ( !geo ) continue;
-      const segs = wallSegments(geo.track, grid * 0.06);
-      const sig = hash([segs, def.blocks, def.source.animId, def.level]);
+      // (From the track's own fingerprint: the walls are only worked out when the track or settings change)
+      const sig = hash([geo.sig, def.blocks, def.source.animId, def.level, grid]);
       // Unchanged (and none deleted by hand): leave them be
-      if ( !repair && (mine.length === segs.length) && mine.every(w => w.getFlag(MODULE_ID, "effectWall").sig === sig) ) {
+      if ( !repair && mine.length && mine.every(w => w.getFlag(MODULE_ID, "effectWall").sig === sig)
+        && (mine.length === mine[0].getFlag(MODULE_ID, "effectWall").count) ) {
         want.set(def.id, KEEP);
         continue;
       }
-      want.set(def.id, segs.map(c => wallData(c, def, sig)));
+      const segs = wallSegments(geo.track, grid * 0.06);
+      want.set(def.id, segs.map(c => wallData(c, def, sig, segs.length)));
     }
     await applyWalls(scene, have, want);
     this.#wake(scene, soonest);

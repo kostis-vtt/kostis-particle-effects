@@ -15,7 +15,7 @@ import {wallThumbnail} from "./wall-render.js";
 import {Preview} from "./preview.js";
 import {selectedTokens} from "./selection.js";
 import {remember} from "./undo.js";
-import {VIEW_ACTIONS, WindowView, closeForMapWork, help, registerView, viewsContext} from "./window-ui.js";
+import {VIEW_ACTIONS, WindowView, closeForMapWork, help, registerView, reopenAfterMapWork, viewsContext} from "./window-ui.js";
 
 const {ApplicationV2, HandlebarsApplicationMixin, DialogV2} = foundry.applications.api;
 const kaa = () => animatorApi();
@@ -27,7 +27,8 @@ export class WallManager extends WindowView(HandlebarsApplicationMixin(Applicati
 
   static DEFAULT_OPTIONS = {
     id: "kpe-walls",
-    classes: ["kfp-app", "kpe-studio", "kpe-manager", "kpe-walls"],
+    // (Always dark: the family's colours are made for it, whatever the interface theme)
+    classes: ["themed", "theme-dark", "kfp-app", "kpe-studio", "kpe-manager", "kpe-walls"],
     window: {title: `${MODULE_TITLE}: Effect walls`, icon: "fa-solid fa-road-barrier", resizable: true},
     position: {width: 960, height: 700},
     actions: {
@@ -177,7 +178,7 @@ export class WallManager extends WindowView(HandlebarsApplicationMixin(Applicati
   }
 
   /** @override (closed for map work, the same manager, its unsaved edits still shown on the map, opens again) */
-  _tearDown() {
+  _onViewClose() {
     this.#preview.destroy();
   }
 
@@ -317,8 +318,9 @@ export class WallManager extends WindowView(HandlebarsApplicationMixin(Applicati
   static #onEditPath() {
     const w = Walls.get(this.#selected);
     if ( w?.source.animId ) {
-      kaa()?.draw(w.source.animId, "edit");
+      // (Only the path on the map, not the animator's panel; this window comes back when the editing is done)
       closeForMapWork(this);
+      kaa()?.draw(w.source.animId, "edit", {panel: false, onDone: () => reopenAfterMapWork()});
     }
   }
 

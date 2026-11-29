@@ -5,7 +5,7 @@ import {FLAG_EMITTERS, FLAG_PARTICLE, FLAG_SPAWN, HUB_ID, MODULE_ID, NO_HISTORY}
 import {normalizePreset} from "./presets.js";
 import {LiveTextures, bake} from "./textures.js";
 import {Library} from "./library.js";
-import {controlData} from "./ownership.js";
+import {controlData, systemTokenFlags} from "./ownership.js";
 
 const hub = () => game.modules.get(HUB_ID)?.api;
 
@@ -55,7 +55,8 @@ export class ParticleTokens {
     const preset = normalizePreset(override ?? data.preset);
     const variant = Number(data?.variant) || 0;
     // Big tokens get a sharper texture
-    const px = Math.max(token.w || 0, token.h || 0);
+    // (Zoomed out, a smaller texture shows the same)
+    const px = Math.max(token.w || 0, token.h || 0) * LiveTextures.zoom();
     // A look being edited is shown in a texture of the token's own, changed in place
     const key = override ? LiveTextures.editKey(token.id, preset, px) : LiveTextures.keyOf(preset, variant, px);
     if ( prev && (prev.key === key) && (token.mesh.texture === prev.rt) ) {
@@ -65,7 +66,7 @@ export class ParticleTokens {
     const user = prev?.user ?? this.#userOf(token);
     if ( prev ) LiveTextures.release(prev.key, user);
     const rt = LiveTextures.acquire(preset, user, {variant, px, key: override ? key : undefined,
-      visible: () => !token.destroyed && (token.visible !== false)});
+      visible: () => !token.destroyed && (token.visible !== false) && LiveTextures.onScreen(token.mesh ?? token)});
     token.mesh.texture = rt;
     token.renderFlags.set({refreshMesh: true});
     this.#applied.set(token, {key, rt, user});
@@ -164,6 +165,9 @@ export class ParticleTokens {
       flags: {[MODULE_ID]: flags}
     };
     if ( control?.actorId ) Object.assign(data, foundry.utils.deepClone(control));
+    // (Systems that size tokens by their actor (pf2e) leave a particle its own size)
+    const sys = systemTokenFlags();
+    if ( sys.flags ) data.flags = {...data.flags, ...sys.flags};
     if ( light.radius > 0 ) {
       data.light = {
         dim: light.radius * distance,

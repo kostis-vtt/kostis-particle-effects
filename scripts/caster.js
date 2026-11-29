@@ -165,7 +165,7 @@ export class Janitor {
    * it once the cast is over).
    */
   static adopt(scene, animId, castId) {
-    return scene.update({flags: {[MODULE_ID]: {[FLAG_CASTS]: {[castId]: {animId, at: serverNow()}}}}}, {[NO_HISTORY]: true});
+    return scene.update({flags: {[MODULE_ID]: {[FLAG_CASTS]: {[castId]: {animId, at: serverNow()}}}}}, {[NO_HISTORY]: true, render: false});
   }
 
   static get isGM() {
@@ -275,7 +275,7 @@ export class Janitor {
           }
         }
         await scene.update({flags: {[MODULE_ID]: {[FLAG_CASTS]: Object.fromEntries(over.map(([id]) => [id, DEL()]))}}},
-          {[NO_HISTORY]: true});
+          {[NO_HISTORY]: true, render: false});
       }
     }
   }

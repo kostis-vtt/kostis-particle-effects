@@ -170,7 +170,9 @@ globalThis.foundry = {
         async minimize() { this.minimized = true; } async maximize() { this.minimized = false; }
         // (Like Foundry's: a window that isn't drawn has no element to place or raise)
         setPosition(p = {}) { if ( !this.rendered ) throw new TypeError("setPosition on a closed window"); Object.assign(this.position, p); return this.position; }
-        async close(options = {}) { this.rendered = false; this._onClose(options); return this; }
+        // (Like Foundry: the window collapses, _tearDown removes it, then _onClose)
+        async close(options = {}) { this.state = -2; this._tearDown(options); this.state = -1; this._onClose(options); return this; }
+        _tearDown() { this.rendered = false; this.removed = (this.removed ?? 0) + 1; }
         _onClose() {} async _onRender() {} async _onFirstRender() {}
         bringToFront() { if ( !this.rendered ) throw new TypeError("bringToFront on a closed window"); }
       },
@@ -989,6 +991,15 @@ ok(!scene.tokens.some(t => t.getFlag(MOD, "particle")) && !hero.getFlag(MOD, "au
   ok(shared && shared.type === "npc" && shared.ownership.default === 0 && shared.system?.attributes?.hp?.max === 1 && game.folders.get(shared.folder),
     "particles get a shared, empty actor (an NPC, in its own folder) so each can have owners");
   {
+    // Other systems: pf2e sizes tokens by their actor's size, which would make every particle a whole square
+    const sys0 = game.system;
+    game.system = {id: "pf2e"};
+    const d = own.systemTokenFlags();
+    game.system = sys0;
+    ok(d.flags?.pf2e?.linkToActorSize === false && d.flags.pf2e.autoscale === false && !Object.keys(own.systemTokenFlags()).length,
+      "in pf2e a particle keeps its own size (and nothing is added for other systems)");
+  }
+  {
     // Another GM made it a moment ago (its id hasn't reached this client's setting yet): it is used, not made again
     const id0 = game.settings.get(MOD, "particleActor");
     settings.set(`${MOD}.particleActor`, "");
@@ -1070,6 +1081,22 @@ ok(!scene.tokens.some(t => t.getFlag(MOD, "particle")) && !hero.getFlag(MOD, "au
   const sharp = LiveTextures.resOf(orbLook, 9000);
   const keyHigh = LiveTextures.keyOf(orbLook, 0, 300);
   LiveTextures.quality = q0;
+  {
+    // Zoomed out, smaller textures; off the screen, no new frames
+    const scale0 = canvas.stage?.scale;
+    canvas.stage ??= {};
+    canvas.stage.scale = {x: 0.3, y: 0.3};
+    const far = LiveTextures.zoom();
+    canvas.stage.scale = {x: 1, y: 1};
+    const near1 = LiveTextures.zoom();
+    if ( scale0 ) canvas.stage.scale = scale0;
+    const screen0 = canvas.app.renderer.screen;
+    canvas.app.renderer.screen = {x: 0, y: 0, width: 1000, height: 800};
+    const off = LiveTextures.onScreen({getBounds: () => ({x: 2000, y: 100, width: 50, height: 50})});
+    const on = LiveTextures.onScreen({getBounds: () => ({x: 900, y: 700, width: 200, height: 200})});
+    canvas.app.renderer.screen = screen0;
+    ok(far === 0.25 && near1 === 1 && !off && on, "zoomed out, looks use smaller textures; looks off the screen get no new frames");
+  }
   ok(sharp === 2048 && keyHigh !== LiveTextures.keyOf(orbLook, 0, 300) && LiveTextures.resOf(orbLook, 50) === orbLook.res,
     "High quality never goes past 2048 px, and changing the quality changes the textures looks use");
   const man2 = ParticleManager.open({tokens: [second]});
@@ -1481,6 +1508,12 @@ const kaaApi = () => modules[KAA].api;
   await history.undo();
   await EffectWallBlocks.sync(scene);
   ok(sceneWalls(scene)[0].blocks === "move" && scene.walls.filter(w => w.flags?.[MOD]?.effectWall).every(w => w.sight === 0), "undo puts it back");
+  {
+    // An animator change elsewhere (a patrol walk, a cast) leaves the walls along other animations alone
+    const drawnBefore = !!EffectWalls.windowOf(wall.id);
+    EffectWalls.sync({anims: new Set(["someOtherAnimation"])});
+    ok(drawnBefore && !!EffectWalls.windowOf(wall.id), "an animator change redraws only the walls along the animations it changed");
+  }
   // Live editing on this client only
   const genW = generators.length;
   EffectWalls.preview(wall.id, {look: {style: "fire"}, emitter: "builtin-embers", emitterRate: 25});
@@ -1612,6 +1645,22 @@ const kaaApi = () => modules[KAA].api;
   ok(ctx.wall.dirty && ctx.wall.w.palette[1].value === "#00ff00" && ctx.wall.w.palette[0].value === wall.look.palette[0], "editing one colour keeps the rest of the palette");
   await WallManager.DEFAULT_OPTIONS.actions.apply.call(wm);
   ok(sceneWalls(scene).find(w => w.id === wall.id).look.palette[1] === "#00ff00", "Apply saves the edit for everyone");
+  {
+    // Reshape the path: only the path on the map (not the animator's panel); the walls view comes back when done
+    const draw0 = kaaApi().draw;
+    let asked = null;
+    kaaApi().draw = (id, tool, opts) => { asked = {id, tool, opts}; };
+    const render0 = wm.render;
+    wm.render = WallManager.prototype.render;
+    wm.rendered = true;
+    WallManager.DEFAULT_OPTIONS.actions.editPath.call(wm);
+    await flush();
+    const away = !wm.rendered;
+    asked?.opts?.onDone?.();
+    ok(asked?.opts?.panel === false && away && wm.rendered, "reshaping a wall's path opens only the path on the map, and the walls view comes back when done");
+    kaaApi().draw = draw0;
+    wm.render = render0;
+  }
   await listeners.change({target: {name: "reveal.mode", value: "train", type: "select-one", dataset: {}, closest: () => null}});
   ctx = await wm._prepareContext({});
   html = wtpl(ctx);
@@ -1912,10 +1961,10 @@ const kaaApi = () => modules[KAA].api;
     const msg = {type: "burst", emitter: Library.get("emitters", "builtin-impact"), point: {x: 10, y: 10}, sceneId: canvas.scene.id};
     const g1 = generators.length;
     settings.set(`${MOD}.playersCanCast`, false);
-    Emitters.onSocket({...msg, by: worldPlayer.id});
+    Emitters.onSocket({...msg, by: me.id}, worldPlayer.id);
     const fromPlayer = generators.length - g1;
-    Emitters.onSocket({...msg, by: me.id});
-    ok((fromPlayer === 0) && (generators.length === g1 + 1), "a player's burst is only shown while players may cast (the GM's always)");
+    Emitters.onSocket({...msg, by: worldPlayer.id}, me.id);
+    ok((fromPlayer === 0) && (generators.length === g1 + 1), "a player's burst is only shown while players may cast (the GM's always), whoever the message claims to be from");
     settings.set(`${MOD}.playersCanCast`, true);
   }
   // One window, three views: switching hands over the place and size (and keeps what you were doing in each)
@@ -1993,6 +2042,36 @@ const kaaApi = () => modules[KAA].api;
     "closing the window lets go of the views kept behind it (their unsaved previews leave the map), and keeps its place");
   const {HistoryPanel} = await import(pathToFileURL(MODS + "kostis-flying-paths/scripts/history-panel.js").href);
   ok(typeof kfp.openHistory === "function" && typeof HistoryPanel.open === "function", "the History button opens the hub's list of steps");
+  {
+    // Closing for map work really removes the window (Foundry's own clean-up runs: no collapsed, blank window left)
+    const {closeForMapWork} = win;
+    const views = [ParticleStudio.open(), ParticleManager.open(), WallManager.open()];
+    const removed = [];
+    for ( const v of views ) {
+      const n = v.removed ?? 0;
+      v.rendered = true;
+      closeForMapWork(v);
+      await flush();
+      removed.push((v.removed ?? 0) === n + 1);
+    }
+    ok(removed.every(Boolean), "closing a view for map work removes its window (Foundry's clean-up runs) and keeps it to reopen");
+    for ( const v of views ) v._onClose({});
+  }
+  {
+    // Every map tool's guide has Undo and Back to the window; its Done brings back the window it was started from
+    const {Registry} = await import(pathToFileURL(MODS + "kostis-flying-paths/scripts/registry.js").href);
+    const place = Registry.tools.get("kpePlace");
+    const labels = place.help().actions.map(a => a.label);
+    ok(labels.includes("Undo") && labels.includes("Back to the window"), "every map tool's guide has Undo and Back to the window");
+    const st = ParticleStudio.open();
+    st.rendered = true;
+    win.closeForMapWork(st);
+    await flush();
+    const closed = !st.rendered;
+    place.done();
+    ok(closed && st.rendered && (ParticleStudio.instance === st), "putting the tool away (Done) brings the window back as it was");
+    st._onClose({});
+  }
   // Placing on the map closes the window (the whole map is free)
   const st = ParticleStudio.open();
   st.rendered = true;
@@ -2253,6 +2332,22 @@ const kaaApi = () => modules[KAA].api;
     await scene.deleteEmbeddedDocuments("Wall", [mine()[0].id]);
     await new Promise(r => setTimeout(r, 160));
     ok(n > 0 && mine().length === n, "an obstacle wall deleted by hand is put back");
+    // Hiding it (no other change) takes its walls away, showing it brings them back
+    await scene.updateEmbeddedDocuments("Token", [{_id: ffId, hidden: true}]);
+    await new Promise(r => setTimeout(r, 160));
+    const whileHidden = mine().length;
+    await scene.updateEmbeddedDocuments("Token", [{_id: ffId, hidden: false}]);
+    await new Promise(r => setTimeout(r, 160));
+    ok(whileHidden === 0 && mine().length === n, "hiding a particle takes its walls away at once, and showing it brings them back");
+    // A wall made a door (or one-way) by hand is put right
+    await mine()[0].update({door: 1});
+    await new Promise(r => setTimeout(r, 160));
+    ok(mine().every(w => !w.door), "an obstacle wall made into a door by hand is put right");
+    // Foundry's own Ctrl+Z bringing back a wall that was put back already: the extra one goes
+    const extra = mine()[0];
+    await scene.createEmbeddedDocuments("Wall", [{c: [...extra.c], move: extra.move, flags: clone(extra.flags)}]);
+    await new Promise(r => setTimeout(r, 160));
+    ok(mine().length === n, "(a wall brought back twice, by Foundry's Ctrl+Z, doesn't stay twice)");
     // A player's particle (the player can change its lines): kept to a few lines, and a share of the scene's walls
     const {playerCollision, PLAYER_COLLISION} = await imp("obstacles.js");
     const big = {lines: Array.from({length: 12}, (_, i) => ({stops: "move", points: Array.from({length: 64}, (_, k) => ({x: (k / 64) - 0.5, y: (i / 12) - 0.5}))}))};
@@ -2271,7 +2366,21 @@ const kaaApi = () => modules[KAA].api;
     "cutting a ring between its points opens it into an arc (and cuts more off it)");
   await scene.updateEmbeddedDocuments("Token", [{_id: ffId, [`flags.${MOD}.particle.preset.collision`]: arc}]);
   await new Promise(r => setTimeout(r, 160));
-  ok(mine().length === ringWalls - 2, "only the drawn part stops things: the cut-away parts have no walls");
+  {
+    // The cut-away part (the two segments round the ring's fifth point) has no wall over it
+    const ffd = scene.tokens.get(ffId);
+    const {frameOf, toWorld} = await imp("shape-frame.js");
+    const f = frameOf(ffd);
+    const ringPts = ring.lines[0].points;
+    const gap = toWorld(f, ringPts[4]);
+    const near0 = w => {
+      const [x0, y0, x1, y1] = w.c;
+      const L2 = ((x1 - x0) ** 2) + ((y1 - y0) ** 2) || 1;
+      const t = Math.max(0, Math.min(1, (((gap.x - x0) * (x1 - x0)) + ((gap.y - y0) * (y1 - y0))) / L2));
+      return Math.hypot(gap.x - (x0 + ((x1 - x0) * t)), gap.y - (y0 + ((y1 - y0) * t))) < 3;
+    };
+    ok(mine().length && !mine().some(near0), "only the drawn part stops things: the cut-away parts have no walls");
+  }
   await ml.change({target: {name: "col.stops.0", value: "all", type: "select-one", dataset: {}, closest: () => null}});
   await new Promise(r => setTimeout(r, 160));
   ok(mine().length && mine().every(w => (w.move === 20) && (w.sight === 20) && (w.light === 20)),
@@ -2292,6 +2401,19 @@ const kaaApi = () => modules[KAA].api;
   ok(!mine().length && !normalizePreset(scene.tokens.get(ffId).flags[MOD].particle.preset).collision, "with no lines left, nothing stops anything");
   await col("colOutline");
   await new Promise(r => setTimeout(r, 160));
+  {
+    // "Draw on the map": the Collision tool starts on this particle, and the window gets out of the way
+    const tools = [];
+    const act0 = kfp.activateTool;
+    kfp.activateTool = name => tools.push(name);
+    man.rendered = true;
+    ParticleManager.DEFAULT_OPTIONS.actions.collisionOnMap.call(man, {}, {dataset: {}});
+    await flush();
+    kfp.activateTool = act0;
+    const {selectedTokens: sel} = await imp("selection.js");
+    ok(tools.at(-1) === "kpeCollision" && !man.rendered && sel().some(t => t.id === ffId),
+      "Draw on the map starts the Collision tool on this particle (the window steps out of the way)");
+  }
   await api.despawn([ffId]);
   await new Promise(r => setTimeout(r, 160));
   ok(!mine().length && (scene.walls.filter(w => w.getFlag(MOD, "obstacle")).length === walls0), "its walls go with it");

@@ -65,7 +65,7 @@ export async function particleToSeal(doc, {preset}={}) {
   remember(game.i18n.format("KPE.Undo.Seal", {name}), async () => {
     const live = built.walls.filter(id => scene.walls.has(id));
     if ( live.length ) await scene.deleteEmbeddedDocuments("Wall", live, {[NO_HISTORY]: true});
-    await scene.update({flags: {[MODULE_ID]: {[FLAG_WALLS]: {[built.wall.id]: DEL()}}}});
+    await scene.update({flags: {[MODULE_ID]: {[FLAG_WALLS]: {[built.wall.id]: DEL()}}}}, {render: false});
     await recreate(scene, before);
   }, scene);
   // Its walls, picked: drag their ends to reshape it

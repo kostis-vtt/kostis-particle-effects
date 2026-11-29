@@ -18,7 +18,14 @@ const players = () => game.users.filter(u => !u.isGM);
 /** An actor type of the game system to give the shared actor (an NPC where there is one). */
 function actorType() {
   const types = (game.documentTypes?.Actor ?? Object.keys(CONFIG.Actor?.typeLabels ?? {})).filter(t => t !== "base");
-  return types.includes("npc") ? "npc" : (types[0] ?? null);
+  // (Never a player character's type: systems give those party sheets and automation)
+  const preferred = ["npc", "hazard", "loot", "vehicle", "object", "creature", "monster"].find(t => types.includes(t));
+  return preferred ?? types.find(t => !/^(character|pc|player|hero|party)$/i.test(t)) ?? types[0] ?? null;
+}
+
+/** Token flags some systems need so a particle keeps its own size (pf2e sizes tokens by their actor's size). */
+export function systemTokenFlags() {
+  return game.system?.id === "pf2e" ? {flags: {pf2e: {linkToActorSize: false, autoscale: false}}} : {};
 }
 
 let creating = null;
@@ -50,7 +57,7 @@ function createParticleActor() {
       const data = {
         name: "Particles", type, img: "icons/svg/sun.svg", folder: folder?.id ?? null,
         ownership: {default: LEVELS().NONE},
-        prototypeToken: {actorLink: false},
+        prototypeToken: {actorLink: false, ...systemTokenFlags()},
         flags: {[MODULE_ID]: {particles: true}}
       };
       // An NPC at 0 hit points could be treated as defeated

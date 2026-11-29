@@ -80,7 +80,9 @@ export function playerRestore(scene, data, user) {
   const dir = `${game.modules.get(HUB_ID)?.api?.storage?.dir("particles") ?? ""}/`;
   return list.slice(0, RELAY_LIMIT).filter(d => {
     const p = d.flags?.[MODULE_ID]?.[FLAG_PARTICLE];
-    return p && (p.by === user.id) && String(d.texture?.src ?? "").startsWith(dir);
+    // (Theirs: they made it, or they controlled it, the same as for removing one)
+    const owned = Number(d.delta?.ownership?.[user.id] ?? d.delta?.ownership?.default ?? 0) >= CONST.DOCUMENT_OWNERSHIP_LEVELS.OWNER;
+    return p && ((p.by === user.id) || owned) && String(d.texture?.src ?? "").startsWith(dir);
   }).map(d => {
     const mine = d.flags[MODULE_ID];
     const particle = mine[FLAG_PARTICLE];

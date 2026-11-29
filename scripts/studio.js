@@ -10,6 +10,7 @@ import {EFFECT_OWNERS} from "./ownership.js";
 import {Library} from "./library.js";
 import {Preview} from "./preview.js";
 import {Emitters, emitterParticle} from "./emitters.js";
+import {effectNeedsTargets} from "./caster.js";
 import {bake} from "./textures.js";
 import {State} from "./state.js";
 import {selectedTokens} from "./selection.js";
@@ -52,7 +53,8 @@ export class ParticleStudio extends WindowView(HandlebarsApplicationMixin(Applic
 
   static DEFAULT_OPTIONS = {
     id: "kpe-studio",
-    classes: ["kfp-app", "kpe-studio"],
+    // (Always dark: the family's colours are made for it, whatever the interface theme)
+    classes: ["themed", "theme-dark", "kfp-app", "kpe-studio"],
     window: {title: `${MODULE_TITLE}: Studio`, icon: "fa-solid fa-wand-sparkles", resizable: true},
     position: {width: 1000, height: 700},
     actions: {
@@ -290,7 +292,8 @@ export class ParticleStudio extends WindowView(HandlebarsApplicationMixin(Applic
       lifetimes: selectOptions(LIFETIMES, item.lifetime),
       owners: selectOptions(EFFECT_OWNERS, item.owners),
       animator: !!kaa?.active,
-      canShapeMotion: !!kaa?.active && !!item.animation && (typeof kaa.api?.editTemplate === "function"),
+      // (Animations are the GM's)
+      canShapeMotion: game.user.isGM && !!kaa?.active && !!item.animation && (typeof kaa.api?.editTemplate === "function"),
       templateOptions: opt(templates.map(t => ({...t, name: `${t.category === "attacks" ? "⚔ " : ""}${t.name}`})), item.animation),
       trailOptions: opt(emitters, item.trail, e => !e.oneShot),
       impactOptions: opt(emitters, item.impact, e => e.oneShot),
@@ -320,17 +323,18 @@ export class ParticleStudio extends WindowView(HandlebarsApplicationMixin(Applic
     this.element.addEventListener("input", event => this.#onInput(event));
     this.element.addEventListener("change", event => this.#onChange(event));
     this.element.addEventListener("dragstart", event => this.#onDragStart(event));
-    // A motion shaped by hand and saved as a template becomes the effect's motion
-    const onSetting = setting => {
-      if ( setting?.key === `${ANIMATOR_ID}.library` ) this.#onTemplatesChanged();
-    };
-    this.#settingHooks = [["createSetting", Hooks.on("createSetting", onSetting)], ["updateSetting", Hooks.on("updateSetting", onSetting)]];
+    // A motion shaped by hand and saved as a template becomes the effect's motion (heard while the studio is kept,
+    // closed too: it closes while the motion is shaped on the map)
+    if ( !this.#settingHooks.length ) {
+      const onSetting = setting => {
+        if ( setting?.key === `${ANIMATOR_ID}.library` ) this.#onTemplatesChanged();
+      };
+      this.#settingHooks = [["createSetting", Hooks.on("createSetting", onSetting)], ["updateSetting", Hooks.on("updateSetting", onSetting)]];
+    }
   }
 
   /** @override (closed for map work, the same studio, unsaved edits and all, opens again) */
-  _tearDown() {
-    for ( const [name, id] of this.#settingHooks ) Hooks.off(name, id);
-    this.#settingHooks = [];
+  _onViewClose() {
     this.#mold.destroy();
     this.#collision.destroy();
     this.#preview.destroy();
@@ -339,6 +343,8 @@ export class ParticleStudio extends WindowView(HandlebarsApplicationMixin(Applic
   /** @override (its unsaved edits go: the tools use saved items again) */
   discard() {
     super.discard();
+    for ( const [name, id] of this.#settingHooks ) Hooks.off(name, id);
+    this.#settingHooks = [];
     if ( State.live === this.#live ) State.dropDrafts();
   }
 
@@ -459,8 +465,13 @@ export class ParticleStudio extends WindowView(HandlebarsApplicationMixin(Applic
     if ( !effect?.animation || (typeof kaa?.editTemplate !== "function") ) return;
     this.#motionWatch = {id: effect.id, name: effect.name, known: new Set(kaa.templates().map(t => t.id))};
     const anim = await kaa.editTemplate(effect.animation, {tokens: selectedTokens()});
-    if ( anim ) ui.notifications.info("KPE.Info.ShapeMotion", {localize: true});
-    else this.#motionWatch = null;
+    if ( !anim ) {
+      this.#motionWatch = null;
+      return;
+    }
+    // (The map is yours while you shape it; the studio opens again as it was)
+    closeForMapWork(this);
+    ui.notifications.info("KPE.Info.ShapeMotion", {localize: true});
   }
 
   /** The animator's templates changed: a new one saved from the motion being shaped becomes the effect's motion. */
@@ -697,11 +708,13 @@ export class ParticleStudio extends WindowView(HandlebarsApplicationMixin(Applic
   static async #onCast() {
     const effect = this.#current("effects");
     if ( !effect ) return;
-    if ( effect.spawnAt === "point" ) {
+    // A spot to pick, or targets still to pick: the Cast tool takes over (right-click tokens to target them)
+    const pick = (effect.spawnAt === "point") || (!game.user.targets?.size && effectNeedsTargets(effect));
+    if ( pick ) {
       State.useDraft("effects", effect);
       game.modules.get(HUB_ID)?.api.activateTool("kpeCast");
       closeForMapWork(this);
-      ui.notifications.info("KPE.Info.ClickToCast", {localize: true});
+      ui.notifications.info(effect.spawnAt === "point" ? "KPE.Info.ClickToCast" : "KPE.Info.PickTargets", {localize: true});
       return;
     }
     await this.api.cast(effect);

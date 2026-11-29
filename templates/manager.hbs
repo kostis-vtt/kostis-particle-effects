@@ -132,7 +132,8 @@
         {{> "modules/kostis-particle-effects/templates/outline-tools.hbs" o=look.outline}}
         <h4 class="kfp-subhead">Centre</h4>
         <p class="kfp-hint">The cross is the token's centre: where it stands, what it turns round, where the animator moves it from. With the Mold tool <i class="fa-solid fa-hand" inert></i> (Kostis's Flying Paths controls) drag the cross anywhere on the map, or shape the outline right where the particle stands.</p>
-        <div class="kpe-mold"><button type="button" class="kfp-btn kfp-small" data-action="moldCentre" data-tooltip="Put the token's centre in the middle of its shape and fit the token round it (the shape stays where it is)"><i class="fa-solid fa-crosshairs" inert></i> Centre on its shape</button></div>
+        <div class="kpe-mold"><button type="button" class="kfp-btn kfp-small" data-action="moldCentre" data-tooltip="Put the token's centre in the middle of its shape and fit the token round it (the shape stays where it is)"><i class="fa-solid fa-crosshairs" inert></i> Centre on its shape</button>
+          <button type="button" class="kfp-btn kfp-small" data-action="moldOnMap" data-tooltip="Shape it right where it stands, with the Mold tool (this window steps out of the way and comes back when you press Done)"><i class="fa-solid fa-hand" inert></i> Mold on the map</button></div>
         {{#if look.canSeal}}
         <h4 class="kfp-subhead">Bigger than a token</h4>
         <p class="kfp-hint">A rune circle can become a seal: the same glyphs, rings and star on Foundry walls you drag over a whole room (its outline too).</p>
@@ -144,7 +145,9 @@
         {{#if (eq tab "collision")}}
         <div class="kpm-stage"><div class="kpe-preview kpm-preview kpm-big" data-preview></div></div>
         <p class="kfp-hint">Collision lines are real walls on the map{{#if many}} (the same lines on each selected particle){{/if}}: nothing passes through them. Draw only the parts that should stop things: the front of a shield, the arch of a doorway. Changes apply at once; Ctrl+Z undoes them.</p>
+        {{#if collision.playerLimit}}<p class="kfp-hint kpe-warn"><i class="fa-solid fa-triangle-exclamation" inert></i> {{collision.playerLimit}}</p>{{/if}}
         {{> "modules/kostis-particle-effects/templates/collision-tools.hbs" c=collision}}
+        <div class="kpe-actions"><button type="button" class="kfp-btn kfp-small" data-action="collisionOnMap" data-tooltip="Draw its lines right where it stands, with the Collision tool (this window steps out of the way and comes back when you press Done)"><i class="fa-solid fa-person-walking-dashed-line-arrow-right" inert></i> Draw on the map</button></div>
         {{/if}}
 
         {{#if (eq tab "seen")}}

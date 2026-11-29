@@ -184,8 +184,8 @@
 
         {{#if editor.effects}}
         <div class="kpe-actions">
-          <button type="button" class="kfp-btn kfp-primary kfp-big" data-action="castEffect" data-tooltip="Cast from the selected token at your targets"><i class="fa-solid fa-wand-magic-sparkles" inert></i> Cast</button>
-          <span class="kfp-muted kpe-cast-hint">Select the caster, target who it hits (with the Cast tool: right-click them), then Cast.</span>
+          <button type="button" class="kfp-btn kfp-primary kfp-big" data-action="castEffect" data-tooltip="Cast it from the selected token at your targets. With nobody targeted yet (or for an effect that appears on a spot) the Cast tool takes over: right-click tokens to target them, then click."><i class="fa-solid fa-wand-magic-sparkles" inert></i> Cast</button>
+          <span class="kfp-muted kpe-cast-hint">Select the caster, then Cast. With nobody targeted, the Cast tool takes over: right-click who it hits, then click.</span>
         </div>
         {{#unless editor.animator}}
         <p class="kfp-hint"><i class="fa-solid fa-triangle-exclamation" inert></i> Enable Kostis's Actual Animator to give effects motion paths.</p>

@@ -14,7 +14,19 @@ import {selectedTokens} from "./selection.js";
  * Close a window as you go to work on the map: the whole map is free. It keeps what you were doing (unsaved edits
  * included) for when you open it again from the controls.
  */
+/** The view closed for map work last (it comes back when the map tool is put away), or null. */
+let mapWorkView = null;
+
+/** The map tool was put away (its guide's Done): the view that went away for it comes back, as it was. */
+export function reopenAfterMapWork() {
+  const key = mapWorkView;
+  mapWorkView = null;
+  const App = key ? viewApps.get(key) : null;
+  if ( App?.instance && !App.instance.rendered ) showView(key);
+}
+
 export function closeForMapWork(app) {
+  for ( const [key, App] of viewApps ) if ( app instanceof App ) mapWorkView = key;
   if ( !app?.rendered ) return;
   Promise.resolve(app.close({mapWork: true})).catch(() => null);
 }
@@ -58,6 +70,7 @@ function lastView() {
  * @param {object} [options]   Passed to the view's open() (tab, tokens, wall…)
  */
 export function showView(key, options={}) {
+  mapWorkView = null;
   if ( !(key in VIEWS) ) key = lastView() ?? "library";
   if ( VIEWS[key].gm && !game.user.isGM ) key = "library";
   const App = viewApps.get(key);
@@ -82,9 +95,12 @@ export function showView(key, options={}) {
  * edits still previewed on the map) are let go too.
  */
 export function discardOtherViews(app) {
+  mapWorkView = null;
+  const NONE = foundry.applications?.api?.ApplicationV2?.RENDER_STATES?.NONE ?? 0;
   for ( const Other of viewApps.values() ) {
     const inst = Other.instance;
-    if ( inst && (inst !== app) && !inst.rendered ) inst.discard?.();
+    // (Not one being opened this moment: it is the window now)
+    if ( inst && (inst !== app) && !inst.rendered && !((inst.state ?? NONE) > NONE) ) inst.discard?.();
   }
 }
 
@@ -242,7 +258,7 @@ export class ChoiceGuard {
 /**
  * What every view of the Particle Effects window shares: one place and size for all of them, redraws held while a
  * dropdown is open, and how it closes. Closed for map work it is kept as it is (opened again just as it was); closed
- * for good it is let go, with the views kept behind it. A view adds its own clean-up in `_tearDown` (every close) and
+ * for good it is let go, with the views kept behind it. A view adds its own clean-up in `_onViewClose` (every close) and
  * `discard` (closed for good).
  */
 export const WindowView = Base => class extends Base {
@@ -286,6 +302,15 @@ export const WindowView = Base => class extends Base {
   }
 
   /** @override */
+  async _onRender(context, options) {
+    await super._onRender(context, options);
+    // Icon-only buttons say what they do to screen readers too (their tooltip)
+    for ( const b of this.element?.querySelectorAll?.("button[data-tooltip]:not([aria-label])") ?? [] ) {
+      if ( !b.textContent.trim() ) b.setAttribute("aria-label", b.dataset.tooltip);
+    }
+  }
+
+  /** @override */
   render(options, _options) {
     // Never under an open dropdown (it would snap shut): the redraw follows once a choice is made
     const force = (options === true) || options?.force;
@@ -310,14 +335,17 @@ export const WindowView = Base => class extends Base {
   _onClose(options) {
     super._onClose(options);
     savePosition(this, WINDOW_KEY);
-    this._tearDown(options);
+    this._onViewClose(options);
     if ( options?.mapWork ) return;
     this.discard();
     discardOtherViews(this);
   }
 
-  /** The view's own clean-up when it closes (previews drawn in it). */
-  _tearDown(_options) {}
+  /**
+   * The view's own clean-up when it closes (previews drawn in it). (Not Foundry's `_tearDown`: that one removes the
+   * window, and a view that replaced it left a collapsed, blank window behind.)
+   */
+  _onViewClose(_options) {}
 
   /** The window was closed for good: let it go (a view also drops its unsaved edits and their map previews). */
   discard() {

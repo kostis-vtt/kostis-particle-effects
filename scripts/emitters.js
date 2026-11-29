@@ -234,9 +234,10 @@ export class Emitters {
    * Socket messages from other clients: bursts from the GM, or from players while players may cast. (Bursts are only
    * drawn, on screens viewing that scene; nothing is saved.)
    */
-  static onSocket(msg) {
+  static onSocket(msg, userId) {
     if ( (msg?.type !== "burst") || !msg.emitter || !Number.isFinite(msg.point?.x) || !Number.isFinite(msg.point?.y) ) return;
-    const from = game.users.get(msg.by);
+    // (The sender as Foundry's server tells it, not as the message says)
+    const from = game.users.get(userId ?? null);
     if ( !from || (!from.isGM && !game.settings.get(MODULE_ID, "playersCanCast")) ) return;
     this.playBurst(msg);
   }

@@ -8,7 +8,8 @@
 import {ANIMATOR_ID, FLAG_PARTICLE, HUB_ID, MODULE_ID} from "./const.js";
 import {normalizePreset} from "./presets.js";
 import {frameOf, toWorld} from "./shape-frame.js";
-import {collisionKey, lineSegments, normalizeCollision} from "./collision.js";
+import {collisionKey, normalizeCollision} from "./collision.js";
+import {wallSegments} from "./wall-geometry.js";
 import {sensesFor} from "./effect-walls.js";
 import {KEEP, SceneJob, applyWalls, wallsBy} from "./wall-sync.js";
 
@@ -25,11 +26,28 @@ function playerOwned(doc) {
   return game.users.some(u => !u.isGM && doc.testUserPermission?.(u, "OWNER"));
 }
 
-/** A collision cut down to what a player's particle may have. */
+/**
+ * A collision cut down to what a player's particle may have. A line with too many points keeps its shape with fewer
+ * of them, evenly picked (cutting the rest off would leave a ring closed by a straight line across it).
+ */
 export function playerCollision(c) {
+  const fewer = points => {
+    const n = points.length;
+    const max = PLAYER_COLLISION.points;
+    if ( n <= max ) return points;
+    return Array.from({length: max}, (_, i) => points[Math.round((i * (n - 1)) / (max - 1))]);
+  };
   return normalizeCollision({lines: (c?.lines ?? []).slice(0, PLAYER_COLLISION.lines)
-    .map(l => ({...l, points: (l.points ?? []).slice(0, PLAYER_COLLISION.points)}))});
+    .map(l => ({...l, points: fewer(l.points ?? [])}))});
 }
+
+/** A collision is more than a player's particle may have (its walls use less of it). */
+export function overPlayerLimits(c) {
+  return !!c && ((c.lines.length > PLAYER_COLLISION.lines) || c.lines.some(l => l.points.length > PLAYER_COLLISION.points));
+}
+
+/** A player controls this particle (its collision is then kept to players' limits). */
+export const isPlayerOwned = doc => playerOwned(doc);
 
 /** Kostis's Actual Animator is playing a path on this token (it draws it moving without saving where it is). */
 function animated(doc) {
@@ -56,18 +74,21 @@ function shapeKey(at, preset, level) {
     collisionKey(preset.collision), level]);
 }
 
-/** The walls along a particle's collision lines: {c: [x0, y0, x1, y1], stops, closed} (none for other tokens). */
+/**
+ * The walls along a particle's collision lines: {c: [x0, y0, x1, y1], stops, closed} (none for other tokens). Each
+ * line is simplified to within a tenth of a square: fewer walls for every light and every sight to test against.
+ */
 export function obstacleSegments(doc, preset, at=standingOf(doc)) {
   preset ??= doc.getFlag(MODULE_ID, FLAG_PARTICLE)?.preset ? normalizePreset(doc.getFlag(MODULE_ID, FLAG_PARTICLE).preset) : null;
   if ( !preset?.collision ) return [];
   const f = frameOf(doc, at);
   const out = [];
   for ( const line of preset.collision.lines ) {
-    for ( const [a, b] of lineSegments(line) ) {
-      const p = toWorld(f, a);
-      const q = toWorld(f, b);
-      const c = [p.x, p.y, q.x, q.y].map(v => Math.round(v));
-      if ( (c[0] !== c[2]) || (c[1] !== c[3]) ) out.push({c, stops: line.stops, closed: !!line.closed});
+    const pts = line.points.map(p => toWorld(f, p));
+    if ( line.closed && pts.length ) pts.push(pts[0]);
+    const points = Float64Array.from(pts.flatMap(p => [p.x, p.y]));
+    for ( const c of wallSegments({pieces: [{points, closed: !!line.closed}]}, f.grid * 0.1) ) {
+      out.push({c, stops: line.stops, closed: !!line.closed});
     }
   }
   return out;
@@ -75,11 +96,15 @@ export function obstacleSegments(doc, preset, at=standingOf(doc)) {
 
 /** A wall of an obstacle. A ring's sight is limited (seen into, not through); an open line's blocks outright. */
 function obstacleWall({c, stops, closed}, level, flag) {
-  return {c, ...sensesFor(stops, {limited: closed}), levels: level ? [level] : [], flags: {[MODULE_ID]: {[FLAG_OBSTACLE]: flag}}};
+  return {c, ...sensesFor(stops, {limited: closed}), door: 0, dir: 0, levels: level ? [level] : [],
+    flags: {[MODULE_ID]: {[FLAG_OBSTACLE]: flag}}};
 }
 
 export class ParticleObstacles {
   static #job = new SceneJob(scene => ParticleObstacles.#sync(scene), {delay: 100, label: "obstacles"});
+
+  /** How often the walls of a particle that an animator path plays follow it (ms). */
+  static FOLLOW_MS = 1000;
 
   /** Particles whose walls were changed by hand: worked out again, whatever their key says. */
   static #repair = new Set();

@@ -26,7 +26,7 @@ function levelFor(scene) {
 }
 
 function write(scene, entries) {
-  return scene.update({flags: {[MODULE_ID]: {[FLAG_WALLS]: entries}}});
+  return scene.update({flags: {[MODULE_ID]: {[FLAG_WALLS]: entries}}}, {render: false});
 }
 
 /** Wall documents from walls, documents or ids. */

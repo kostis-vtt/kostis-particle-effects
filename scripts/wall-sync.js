@@ -31,8 +31,10 @@ export function wallsBy(scene, flag, ownerOf) {
 /** The wall already is this (nothing to send). */
 function same(w, d) {
   const levels = [...(w.levels ?? [])].sort().join();
+  // (A door or a one-way wall made of it by hand is put right too)
   return (String(w.c) === String(d.c)) && (w.move === d.move) && (w.sight === d.sight) && (w.light === d.light)
-    && (w.sound === d.sound) && (levels === [...(d.levels ?? [])].sort().join())
+    && (w.sound === d.sound) && ((w.door ?? 0) === (d.door ?? 0)) && ((w.dir ?? 0) === (d.dir ?? 0))
+    && (levels === [...(d.levels ?? [])].sort().join())
     && (JSON.stringify(w.flags?.[MODULE_ID]) === JSON.stringify(d.flags?.[MODULE_ID]));
 }
 

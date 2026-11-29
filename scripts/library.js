@@ -25,7 +25,15 @@ export class Library {
   }
 
   /** The lists worked out from the stored data, until it changes (tools ask on every move of the pointer). */
-  static #cache = {stored: null, lists: new Map()};
+  static #cache = {stored: null, lists: new Map(), version: -1, noDoc: false};
+
+  /** Bumped whenever the stored library changes (here or on another client). */
+  static #version = 0;
+
+  /** The stored library changed: work the lists out again. */
+  static invalidate() {
+    this.#version++;
+  }
 
   /**
    * Every item of a type: built-ins first (as edited in this world), then the user's own (normalized). The items are
@@ -33,7 +41,14 @@ export class Library {
    */
   static all(type) {
     const stored = game.settings.get(MODULE_ID, "library");
-    if ( this.#cache.stored !== stored ) this.#cache = {stored, lists: new Map()};
+    // (Before the library is first saved, Foundry hands out a new default object on every read: then only a change
+    // of version counts)
+    const noDoc = !game.settings.storage?.get?.("world")?.getSetting?.(`${MODULE_ID}.library`);
+    const same = (this.#cache.stored === stored)
+      || (noDoc && this.#cache.noDoc && (this.#cache.version === this.#version));
+    if ( !same || (this.#cache.version !== this.#version) ) {
+      this.#cache = {stored, lists: new Map(), version: this.#version, noDoc};
+    }
     let list = this.#cache.lists.get(type);
     if ( !list ) {
       const t = TYPES[type];
@@ -86,6 +101,7 @@ export class Library {
     if ( original ) {
       raw[type][item.id] = {...item, builtin: true, category: original.category};
       await game.settings.set(MODULE_ID, "library", raw);
+      this.invalidate();
       return {...item, builtin: true, category: original.category, edited: true};
     }
     if ( copy || !item.id || item.builtin || !raw[type][item.id] ) item.id = newId();
@@ -93,6 +109,7 @@ export class Library {
     item.category = "mine";
     raw[type][item.id] = item;
     await game.settings.set(MODULE_ID, "library", raw);
+    this.invalidate();
     return item;
   }
 
@@ -102,6 +119,7 @@ export class Library {
     if ( !this.original(type, id) || !raw[type][id] ) return false;
     delete raw[type][id];
     await game.settings.set(MODULE_ID, "library", raw);
+    this.invalidate();
     return true;
   }
 
@@ -110,6 +128,14 @@ export class Library {
     if ( !raw[type][id] ) return false;
     delete raw[type][id];
     await game.settings.set(MODULE_ID, "library", raw);
+    this.invalidate();
     return true;
   }
+}
+
+// Saved here or on another client (the first save makes the setting): the lists are worked out again
+for ( const hook of ["createSetting", "updateSetting", "deleteSetting"] ) {
+  Hooks.on(hook, setting => {
+    if ( setting?.key === `${MODULE_ID}.library` ) Library.invalidate();
+  });
 }

@@ -38,7 +38,8 @@ export class Auras {
       mine ??= new Map();
       this.#drawn.set(token.id, mine);
       // Big auras get a sharper texture (the look's body fills `size` of the drawn square)
-      const px = (Math.max(token.w || 0, token.h || 0) * def.scale) / Math.max(0.1, normalizePreset(def.preset).look.size);
+      const px = ((Math.max(token.w || 0, token.h || 0) * def.scale) / Math.max(0.1, normalizePreset(def.preset).look.size))
+        * LiveTextures.zoom();
       const key = LiveTextures.keyOf(def.preset, 0, px);
       let entry = mine.get(id);
       if ( entry && (entry.key !== key) ) {
@@ -47,7 +48,8 @@ export class Auras {
       }
       if ( !entry ) {
         const user = `${token.id}.aura.${id}`;
-        const rt = LiveTextures.acquire(def.preset, user, {px, visible: () => !token.destroyed && (token.visible !== false)});
+        const rt = LiveTextures.acquire(def.preset, user, {px, visible: () => !token.destroyed && (token.visible !== false)
+          && LiveTextures.onScreen(entry?.sprite ?? token)});
         const container = new foundry.canvas.primary.PrimaryCanvasParticleContainer();
         const sprite = new PIXI.Sprite(rt);
         sprite.anchor.set(0.5);

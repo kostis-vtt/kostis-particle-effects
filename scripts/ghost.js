@@ -25,9 +25,13 @@ export class Ghost {
     const grid = canvas.dimensions?.size ?? 100;
     const last = this.#last;
     const quality = LiveTextures.quality;
-    if ( (last.given !== preset) || (last.size !== size) || (last.grid !== grid) || (last.quality !== quality) ) {
-      const n = normalizePreset(preset);
-      this.#last = {given: preset, size, grid, quality, preset: n, px: Math.max(8, (size ?? n.token.size) * grid)};
+    // (The studio's unsaved look is changed in place: the same object, a new look. Its shown look is checked too)
+    const n = (last.given === preset) && (last.size === size) && (last.grid === grid) && (last.quality === quality)
+      && (last.look === JSON.stringify(preset.look ?? null) + JSON.stringify(preset.palette ?? null) + JSON.stringify(preset.outline ?? null))
+      ? null : normalizePreset(preset);
+    if ( n ) {
+      this.#last = {given: preset, size, grid, quality, preset: n, px: Math.max(8, (size ?? n.token.size) * grid),
+        look: JSON.stringify(preset.look ?? null) + JSON.stringify(preset.palette ?? null) + JSON.stringify(preset.outline ?? null)};
     }
     preset = this.#last.preset;
     const px = this.#last.px;

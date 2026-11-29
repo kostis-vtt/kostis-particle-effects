@@ -139,8 +139,9 @@ top (each view keeps what you were doing). Open it from the *Kostis's Flying Pat
 hub launcher, or a keybinding. **Help** at its top explains the view you are in; **History** lists every step you can
 undo (click one to undo back to it). It can be resized down to a small window (drag its bottom-right corner; it
 rearranges as it narrows) and opens where and as big as you left it. When you place something on the map from it, or
-draw walls, it closes so the whole map is yours; open it again from the controls and it is as you left it, unsaved
-edits included.
+draw walls, it gets out of the way so the whole map is yours. Press **Done** (or **Back to the window**) in the tool's
+guide and it comes back as you left it, unsaved edits included; the controls button opens it too. In Scene particles,
+**Mold on the map** (Shape tab) and **Draw on the map** (Collision tab) start those tools on the particle you picked.
 
 ## Everything with the mouse
 

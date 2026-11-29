@@ -121,6 +121,8 @@ export class ParticleDisplay {
       if ( this._preview?._previewType === "config" ) return false;
       this.detectionFilter = null;
       if ( this.document.hidden && !game.user.isGM ) return false;
+      // (As Foundry has it for any token: one you control is always shown to you)
+      if ( this.controlled ) return true;
       if ( this.isFilteredOut ) return false;
       return !this._testCulled?.();
     }, {getter: true});

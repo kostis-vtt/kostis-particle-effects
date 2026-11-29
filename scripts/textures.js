@@ -39,6 +39,24 @@ export class LiveTextures {
   static MAX = 2048;
 
   /**
+   * How many texture pixels a world pixel needs now: less when zoomed out (more than 1 never: zoomed in, a look is
+   * shown at its full size), in steps so a little zooming doesn't make new textures.
+   */
+  static zoom() {
+    const z = Math.min(1, (canvas?.stage?.scale?.x || 1) * (globalThis.devicePixelRatio || 1));
+    return z >= 0.75 ? 1 : (z >= 0.375 ? 0.5 : 0.25);
+  }
+
+  /** Something shown on the map is on the screen now (its last drawn bounds meet the screen). */
+  static onScreen(obj) {
+    const screen = canvas?.app?.renderer?.screen;
+    const b = obj?.getBounds?.(true);
+    if ( !screen || !b || !Number.isFinite(b.width) ) return true;
+    return (b.x < screen.x + screen.width) && (b.x + b.width > screen.x) && (b.y < screen.y + screen.height)
+      && (b.y + b.height > screen.y);
+  }
+
+  /**
    * The texture size for a look shown `px` pixels wide (at zoom 1): its own resolution, doubled for big tokens until
    * it covers them (2048 at most).
    */

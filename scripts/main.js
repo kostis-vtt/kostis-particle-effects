@@ -13,7 +13,7 @@ import {registerTools} from "./tools.js";
 import {State} from "./state.js";
 import {KINDS} from "./shader.js";
 import {ParticleManager} from "./manager.js";
-import {EffectWallBlocks, EffectWalls} from "./effect-walls.js";
+import {EffectWallBlocks, EffectWalls, sceneWalls} from "./effect-walls.js";
 import {Walls} from "./walls-api.js";
 import {WallManager} from "./wall-manager.js";
 import {REPLACE, copies, recreate, remember, removeTokens, restore, snapshot} from "./undo.js";
@@ -136,16 +136,16 @@ const api = {
     const e = Library.get("emitters", emitter);
     if ( !e || !scene ) return null;
     const id = foundry.utils.randomID(8);
-    await scene.update({flags: {[MODULE_ID]: {[FLAG_EMITTERS]: {[id]: {emitter: e, x: point.x, y: point.y, elevation}}}}});
-    remember(L("PlaceEmitter", {name: e.name}), () => scene.update({flags: {[MODULE_ID]: {[FLAG_EMITTERS]: {[id]: DEL()}}}}), scene);
+    await scene.update({flags: {[MODULE_ID]: {[FLAG_EMITTERS]: {[id]: {emitter: e, x: point.x, y: point.y, elevation}}}}}, {render: false});
+    remember(L("PlaceEmitter", {name: e.name}), () => scene.update({flags: {[MODULE_ID]: {[FLAG_EMITTERS]: {[id]: DEL()}}}}, {render: false}), scene);
     return id;
   },
   removeSceneEmitter: async (id, {scene}={}) => {
     scene ??= canvas.scene;
     const saved = foundry.utils.deepClone(scene?.getFlag(MODULE_ID, FLAG_EMITTERS)?.[id]);
     if ( !saved ) return;
-    await scene.update({flags: {[MODULE_ID]: {[FLAG_EMITTERS]: {[id]: DEL()}}}});
-    remember(L("RemoveEmitter"), () => scene.update({flags: {[MODULE_ID]: {[FLAG_EMITTERS]: {[id]: saved}}}}), scene);
+    await scene.update({flags: {[MODULE_ID]: {[FLAG_EMITTERS]: {[id]: DEL()}}}}, {render: false});
+    remember(L("RemoveEmitter"), () => scene.update({flags: {[MODULE_ID]: {[FLAG_EMITTERS]: {[id]: saved}}}}, {render: false}), scene);
   },
 
   /** Play a one-off burst at a point for everyone. */
@@ -170,12 +170,12 @@ const api = {
       await scene.updateEmbeddedDocuments("Token", decorated.map(t => ({_id: t.id, flags: {[MODULE_ID]: {[FLAG_AURAS]: DEL(), [FLAG_EMITTERS]: DEL()}}})),
         {[NO_HISTORY]: true});
     }
-    if ( savedEmitters ) await scene.update({flags: {[MODULE_ID]: {[FLAG_EMITTERS]: DEL()}}});
+    if ( savedEmitters ) await scene.update({flags: {[MODULE_ID]: {[FLAG_EMITTERS]: DEL()}}}, {render: false});
     if ( particles.length || decorated.length || savedEmitters ) {
       remember(L("Clear"), async () => {
         await recreate(scene, savedParticles);
         await restore(scene, savedDecor);
-        if ( savedEmitters ) await scene.update({flags: {[MODULE_ID]: {[FLAG_EMITTERS]: REPLACE(savedEmitters)}}});
+        if ( savedEmitters ) await scene.update({flags: {[MODULE_ID]: {[FLAG_EMITTERS]: REPLACE(savedEmitters)}}}, {render: false});
       }, scene);
     }
   },
@@ -257,6 +257,8 @@ Hooks.once("kostisFlyingPaths.register", kfp => {
   kfp.registerSubmodule({
     id: MODULE_ID,
     open: () => showView("library"),
+    // (Players only while they may cast: otherwise there is nothing they can do in it)
+    canOpen: () => game.user.isGM || !!game.settings.get(MODULE_ID, "playersCanCast"),
     actions: [
       {label: "Scene particles", icon: "fa-solid fa-list-check", run: () => showView("scene")},
       {label: "Effect walls", icon: "fa-solid fa-road-barrier", visible: () => game.user.isGM, run: () => showView("walls")},
@@ -377,17 +379,23 @@ for ( const hook of ["dnd5e.determineOccupiedGridSpaceBlocking", "dnd5e.determin
 
 Hooks.once("ready", () => {
   repairParticleActor().catch(err => console.error(`${MODULE_ID} | particle actor`, err));
-  // Obstacle walls follow particles while animator paths play them
-  setInterval(() => ParticleObstacles.follow(), 250);
+  // Obstacle walls follow particles while animator paths play them (once a second: each move is a wall update that
+  // every client works lighting and vision out again for)
+  setInterval(() => ParticleObstacles.follow(), ParticleObstacles.FOLLOW_MS);
   // Walls that finished growing (or changed) while no GM was here, and obstacles that moved meanwhile
   for ( const scene of game.scenes ) {
     EffectWallBlocks.sync(scene);
     ParticleObstacles.sync(scene);
     Walls.prune(scene).catch(err => console.error(`${MODULE_ID} | effect walls`, err));
   }
-  // The active GM left and this GM is the active one now: it takes over keeping the real walls
+  // The active GM left and this GM is the active one now: it takes over keeping the real walls (once, not on every
+  // player who connects)
+  let wasActive = !!game.users.activeGM?.isSelf;
   Hooks.on("userConnected", () => {
-    if ( !game.users.activeGM?.isSelf ) return;
+    const active = !!game.users.activeGM?.isSelf;
+    const tookOver = active && !wasActive;
+    wasActive = active;
+    if ( !tookOver ) return;
     for ( const scene of game.scenes ) {
       EffectWallBlocks.schedule(scene);
       ParticleObstacles.schedule(scene);
@@ -395,7 +403,8 @@ Hooks.once("ready", () => {
   });
   LiveTextures.fps = game.settings.get(MODULE_ID, "fps");
   LiveTextures.quality = Number(game.settings.get(MODULE_ID, "quality")) || 1;
-  game.socket.on(SOCKET, msg => Emitters.onSocket(msg));
+  // (Foundry's server adds who sent it)
+  game.socket.on(SOCKET, (msg, userId) => Emitters.onSocket(msg, userId));
   if ( !game.modules.get(HUB_ID)?.active ) ui.notifications.error("KPE.Error.NoHub", {localize: true, permanent: true});
 });
 
@@ -413,6 +422,16 @@ Hooks.on("canvasReady", () => {
   EffectWallBlocks.sync();
   Janitor.start();
 });
+
+let zoomStep = null;
+const zoomed = foundry.utils.debounce(() => {
+  const z = LiveTextures.zoom();
+  if ( z === zoomStep ) return;
+  zoomStep = z;
+  ParticleTokens.applyAll();
+  Auras.syncAll();
+}, 400);
+Hooks.on("canvasPan", () => zoomed());
 
 Hooks.on("canvasTearDown", () => {
   EffectWalls.clear();
@@ -463,7 +482,8 @@ Hooks.on("deleteToken", (doc, options) => {
 });
 
 // Obstacles follow their particles: where they are, how big, turned, their shape and what they stop
-const SHAPE_KEYS = ["x", "y", "width", "height", "rotation", "lockRotation", "texture", "level"];
+// (Hidden ones stop nothing; who controls it decides the players' limits)
+const SHAPE_KEYS = ["x", "y", "width", "height", "rotation", "lockRotation", "texture", "level", "hidden", "delta", "ownership"];
 Hooks.on("updateToken", (doc, changed) => {
   // (A token that stopped being a particle may still have walls to take away)
   if ( touches(changed) ) return ParticleObstacles.schedule(doc.parent);
@@ -481,13 +501,26 @@ Hooks.on("preCreateWall", (doc, data, options, userId) => WallPainter.onPreCreat
 
 // Effect walls follow their walls or animator paths: redraw when the walls or the paths change. Real walls are kept in
 // step on every scene (a GM may change walls on a scene the active GM isn't looking at).
-const wallsShown = foundry.utils.debounce(() => {
-  EffectWalls.sync();
+const wallsShownNow = foundry.utils.debounce(() => {
+  const anims = pendingAnims;
+  pendingAnims = undefined;
+  EffectWalls.sync(anims ? {anims} : {});
   WallManager.instance?.render();
 }, 120);
+/** Walls to redraw: all of them (undefined), or only those along these animations. */
+let pendingAnims;
+const wallsShown = () => {
+  pendingAnims = null;
+  wallsShownNow();
+};
+wallsShown.only = anims => {
+  if ( pendingAnims !== null ) pendingAnims = new Set([...(pendingAnims ?? []), ...anims]);
+  wallsShownNow();
+};
 
 // A wall that carries an effect (or did) was made, moved, opened or removed
-const carries = (doc, changed) => !!doc.getFlag?.(MODULE_ID, FLAG_WALL_EFFECT) || (changed && foundry.utils.hasProperty(changed, `flags.${MODULE_ID}`));
+const carries = (doc, changed) => !!doc.getFlag?.(MODULE_ID, FLAG_WALL_EFFECT)
+  || (changed && foundry.utils.hasProperty(changed, `flags.${MODULE_ID}.${FLAG_WALL_EFFECT}`));
 for ( const hook of ["createWall", "updateWall", "deleteWall"] ) {
   Hooks.on(hook, (doc, changed) => {
     if ( (doc.parent === canvas.scene) && carries(doc, hook === "updateWall" ? changed : null) ) wallsShown();
@@ -502,13 +535,26 @@ const repairWall = (doc, options) => {
 };
 Hooks.on("updateWall", (doc, _changed, options) => repairWall(doc, options));
 Hooks.on("deleteWall", (doc, options) => repairWall(doc, options));
+// (Foundry's own Ctrl+Z bringing back a deleted one, which was put back already: the extra goes)
+Hooks.on("createWall", (doc, options) => repairWall(doc, options));
+
+/** The animations an update changed (ids), or null when it changed none. */
+function changedAnimations(changed) {
+  const anims = foundry.utils.getProperty(changed, `flags.${ANIMATOR_ID}.animations`);
+  if ( !anims || (typeof anims !== "object") ) return null;
+  return new Set(Object.keys(anims).map(k => k.replace(/^-=/, "")));
+}
 
 Hooks.on("updateScene", (scene, changed) => {
-  const walls = foundry.utils.hasProperty(changed, `flags.${MODULE_ID}.${FLAG_WALLS}`) || foundry.utils.hasProperty(changed, `flags.${ANIMATOR_ID}`);
-  if ( walls ) EffectWallBlocks.schedule(scene);
+  const ownWalls = foundry.utils.hasProperty(changed, `flags.${MODULE_ID}.${FLAG_WALLS}`);
+  // (Animator writes are frequent (patrol walks, casts): only walls along the animations that changed care)
+  const anims = changedAnimations(changed);
+  const along = anims && sceneWalls(scene).some(w => (w.source.kind === "path") && anims.has(w.source.animId));
+  if ( ownWalls || along ) EffectWallBlocks.schedule(scene);
   if ( scene !== canvas.scene ) return;
   if ( touches(changed) ) Emitters.sync();
-  if ( walls ) wallsShown();
+  if ( ownWalls ) wallsShown();
+  else if ( along ) wallsShown.only(anims);
 });
 // (Viewing another level redraws the canvas: canvasReady syncs the walls on show)
 
