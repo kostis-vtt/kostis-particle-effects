@@ -5,18 +5,19 @@
 // every look is drawn in used to be, whatever its shape.
 
 import {FIELD_MAX, FIELD_SIZE, cachedField, encodeField, outlineKey} from "./outline.js";
+import {localized} from "./i18n.js";
 
-export const KINDS = {
-  orb: {id: 0, label: "Orb", icon: "fa-solid fa-circle"},
-  spark: {id: 1, label: "Spark / star", icon: "fa-solid fa-star"},
-  mote: {id: 2, label: "Mote", icon: "fa-solid fa-circle-dot"},
-  flame: {id: 3, label: "Flame / wisp", icon: "fa-solid fa-fire"},
-  shard: {id: 4, label: "Crystal shard", icon: "fa-solid fa-gem"},
-  rune: {id: 5, label: "Rune circle", icon: "fa-solid fa-dharmachakra"},
-  vortex: {id: 6, label: "Portal / vortex", icon: "fa-solid fa-hurricane"},
-  bubble: {id: 7, label: "Shield / bubble", icon: "fa-solid fa-shield-halved"},
-  aura: {id: 8, label: "Aura ring", icon: "fa-solid fa-sun"}
-};
+export const KINDS = localized({
+  orb: {id: 0, label: "KPE.Kind.Orb", icon: "fa-solid fa-circle"},
+  spark: {id: 1, label: "KPE.Kind.Spark", icon: "fa-solid fa-star"},
+  mote: {id: 2, label: "KPE.Kind.Mote", icon: "fa-solid fa-circle-dot"},
+  flame: {id: 3, label: "KPE.Kind.Flame", icon: "fa-solid fa-fire"},
+  shard: {id: 4, label: "KPE.Kind.Shard", icon: "fa-solid fa-gem"},
+  rune: {id: 5, label: "KPE.Kind.Rune", icon: "fa-solid fa-dharmachakra"},
+  vortex: {id: 6, label: "KPE.Kind.Vortex", icon: "fa-solid fa-hurricane"},
+  bubble: {id: 7, label: "KPE.Kind.Bubble", icon: "fa-solid fa-shield-halved"},
+  aura: {id: 8, label: "KPE.Kind.Aura", icon: "fa-solid fa-sun"}
+});
 
 export const VERTEX = `
 attribute vec2 aVertexPosition;

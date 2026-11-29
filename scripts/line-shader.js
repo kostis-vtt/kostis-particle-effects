@@ -2,19 +2,20 @@
 // along a ribbon mesh. u runs along the wall in pixels, v across it from -1 to 1. Only the revealed window shows.
 
 import {rgb} from "./shader.js";
+import {localized} from "./i18n.js";
 
-export const LINE_STYLES = {
-  fire: {id: 0, label: "Fire", icon: "fa-solid fa-fire"},
-  chains: {id: 1, label: "Chains", icon: "fa-solid fa-link"},
-  lightning: {id: 2, label: "Lightning", icon: "fa-solid fa-bolt"},
-  frost: {id: 3, label: "Ice", icon: "fa-solid fa-snowflake"},
-  thorns: {id: 4, label: "Thorns", icon: "fa-solid fa-seedling"},
-  runes: {id: 5, label: "Runes", icon: "fa-solid fa-dharmachakra"},
-  force: {id: 6, label: "Force field", icon: "fa-solid fa-shield-halved"},
-  shadow: {id: 7, label: "Shadow / smoke", icon: "fa-solid fa-smog"},
-  water: {id: 8, label: "Water", icon: "fa-solid fa-water"},
-  beam: {id: 9, label: "Beam", icon: "fa-solid fa-wand-magic"}
-};
+export const LINE_STYLES = localized({
+  fire: {id: 0, label: "KPE.LineStyle.Fire", icon: "fa-solid fa-fire"},
+  chains: {id: 1, label: "KPE.LineStyle.Chains", icon: "fa-solid fa-link"},
+  lightning: {id: 2, label: "KPE.LineStyle.Lightning", icon: "fa-solid fa-bolt"},
+  frost: {id: 3, label: "KPE.LineStyle.Ice", icon: "fa-solid fa-snowflake"},
+  thorns: {id: 4, label: "KPE.LineStyle.Thorns", icon: "fa-solid fa-seedling"},
+  runes: {id: 5, label: "KPE.LineStyle.Runes", icon: "fa-solid fa-dharmachakra"},
+  force: {id: 6, label: "KPE.LineStyle.Force", icon: "fa-solid fa-shield-halved"},
+  shadow: {id: 7, label: "KPE.LineStyle.Shadow", icon: "fa-solid fa-smog"},
+  water: {id: 8, label: "KPE.LineStyle.Water", icon: "fa-solid fa-water"},
+  beam: {id: 9, label: "KPE.LineStyle.Beam", icon: "fa-solid fa-wand-magic"}
+});
 
 /** How far the mesh reaches beyond the wall's band, for glow (multiple of the half width). */
 export const PAD = 1.8;

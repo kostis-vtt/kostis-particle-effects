@@ -3,52 +3,53 @@
 
 import {LINE_STYLES} from "./line-shader.js";
 import {PALETTE_PRESETS as P} from "./presets.js";
+import {loc, localized} from "./i18n.js";
 
-export const REVEAL_MODES = {
-  full: {label: "All at once", icon: "fa-solid fa-square"},
-  grow: {label: "Grow from start to end", icon: "fa-solid fa-arrow-right-long"},
-  train: {label: "Run along it like a train", icon: "fa-solid fa-train"},
-  follow: {label: "Follow a token", icon: "fa-solid fa-person-walking-arrow-right"}
-};
-export const GROW_THEN = {stay: "Then stay", loop: "Then start over", fade: "Then fade away"};
-export const TRAIN_THEN = {loop: "Keep going round", once: "Pass once and vanish", stay: "Stop at the end"};
-export const DIRECTIONS = {forward: "From the path's start", backward: "From the path's end"};
-export const BLOCKS = {
-  none: "Nothing (just an effect)",
-  move: "Movement",
-  sight: "Sight and light",
-  all: "Movement, sight and light"
-};
+export const REVEAL_MODES = localized({
+  full: {label: "KPE.Reveal.Full", icon: "fa-solid fa-square"},
+  grow: {label: "KPE.Reveal.Grow", icon: "fa-solid fa-arrow-right-long"},
+  train: {label: "KPE.Reveal.Train", icon: "fa-solid fa-train"},
+  follow: {label: "KPE.Reveal.Follow", icon: "fa-solid fa-person-walking-arrow-right"}
+});
+export const GROW_THEN = localized({stay: "KPE.Reveal.ThenStay", loop: "KPE.Reveal.ThenLoop", fade: "KPE.Reveal.ThenFade"});
+export const TRAIN_THEN = localized({loop: "KPE.Reveal.KeepGoing", once: "KPE.Reveal.PassOnce", stay: "KPE.Reveal.StopAtEnd"});
+export const DIRECTIONS = localized({forward: "KPE.Reveal.FromStart", backward: "KPE.Reveal.FromEnd"});
+export const BLOCKS = localized({
+  none: "KPE.Block.None",
+  move: "KPE.Collision.Stops.Move",
+  sight: "KPE.Collision.Stops.Sight",
+  all: "KPE.Collision.Stops.All"
+});
 
 const num = (v, d) => (Number.isFinite(Number(v)) ? Number(v) : d);
 const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
 const HEX = /^#[0-9a-f]{6}$/i;
 const idOrNull = v => (typeof v === "string" && v ? v : null);
 
-export const LOOK_LIMITS = {
-  width: {label: "Width (squares)", min: 0.05, max: 6, step: 0.05},
-  scale: {label: "Pattern size", min: 0.2, max: 6, step: 0.05},
-  speed: {label: "Motion speed", min: -6, max: 6, step: 0.05},
-  intensity: {label: "Intensity", min: 0, max: 2, step: 0.05},
-  glow: {label: "Glow", min: 0, max: 1.5, step: 0.05},
-  alpha: {label: "Opacity", min: 0.05, max: 1, step: 0.05},
-  pulse: {label: "Pulse", min: 0, max: 1, step: 0.05},
-  pulseRate: {label: "Pulse rate (Hz)", min: 0.05, max: 4, step: 0.05}
-};
+export const LOOK_LIMITS = localized({
+  width: {label: "KPE.WallLook.Width", min: 0.05, max: 6, step: 0.05},
+  scale: {label: "KPE.WallLook.Scale", min: 0.2, max: 6, step: 0.05},
+  speed: {label: "KPE.WallLook.Speed", min: -6, max: 6, step: 0.05},
+  intensity: {label: "KPE.WallLook.Intensity", min: 0, max: 2, step: 0.05},
+  glow: {label: "KPE.Look.Glow", min: 0, max: 1.5, step: 0.05},
+  alpha: {label: "KPE.Common.Opacity", min: 0.05, max: 1, step: 0.05},
+  pulse: {label: "KPE.Look.Pulse", min: 0, max: 1, step: 0.05},
+  pulseRate: {label: "KPE.Look.PulseRate", min: 0.05, max: 4, step: 0.05}
+});
 
 /** Layers: more lines along a wall's path (a ring beside it, a star across it), up to this many. */
 export const MAX_LAYERS = 4;
-export const LAYER_KINDS = {
-  line: {label: "A line beside it", add: "Add a line", icon: "fa-solid fa-grip-lines"},
-  star: {label: "A star across it", add: "Add a star", icon: "fa-solid fa-star"}
-};
-export const LAYER_LIMITS = {
-  offset: {label: "Distance (sq, − inside, + outside)", min: -3, max: 3, step: 0.05},
-  points: {label: "Points", min: 3, max: 12, step: 1},
-  step: {label: "Join every", min: 1, max: 6, step: 1},
-  inset: {label: "Drawn in", min: 0, max: 0.9, step: 0.01},
-  turn: {label: "Turn (degrees)", min: -180, max: 180, step: 1}
-};
+export const LAYER_KINDS = localized({
+  line: {label: "KPE.WallLook.LineBeside", add: "KPE.WallLook.AddLine", icon: "fa-solid fa-grip-lines"},
+  star: {label: "KPE.WallLook.StarAcross", add: "KPE.WallLook.AddStar", icon: "fa-solid fa-star"}
+});
+export const LAYER_LIMITS = localized({
+  offset: {label: "KPE.WallLook.Offset", min: -3, max: 3, step: 0.05},
+  points: {label: "KPE.WallLook.Points", min: 3, max: 12, step: 1},
+  step: {label: "KPE.WallLook.Step", min: 1, max: 6, step: 1},
+  inset: {label: "KPE.WallLook.Inset", min: 0, max: 0.9, step: 0.01},
+  turn: {label: "KPE.WallLook.Turn", min: -180, max: 180, step: 1}
+});
 
 const paletteOf = p => (Array.isArray(p) && (p.length === 4) && p.every(c => HEX.test(c ?? "")) ? p.map(c => c.toLowerCase()) : null);
 
@@ -114,7 +115,7 @@ export function normalizeReveal(r={}) {
 export function normalizeWallPreset(p={}) {
   return {
     id: idOrNull(p.id),
-    name: String(p.name ?? "Effect wall"),
+    name: String(p.name ?? loc("KPE.Walls.DefaultName")),
     description: String(p.description ?? ""),
     category: typeof p.category === "string" ? p.category : "mine",
     builtin: !!p.builtin,

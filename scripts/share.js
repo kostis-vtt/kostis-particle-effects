@@ -2,6 +2,7 @@
 // world).
 
 import {MODULE_ID} from "./const.js";
+import {loc} from "./i18n.js";
 import {Library} from "./library.js";
 import {DRAG_TYPE} from "./drop.js";
 
@@ -87,15 +88,16 @@ export function downloadDesigns(tabs=TABS) {
 export async function importDesigns(json) {
   let data = json;
   if ( typeof json === "string" ) data = JSON.parse(json);
-  if ( (data?.module !== MODULE_ID) || (typeof data.designs !== "object") ) throw new Error(game.i18n.localize("KPE.Share.NotAFile"));
+  if ( (data?.module !== MODULE_ID) || (typeof data.designs !== "object") ) throw new Error(loc("KPE.Share.NotAFile"));
   let added = 0;
   for ( const tab of TABS ) {
     const list = Array.isArray(data.designs[tab]) ? data.designs[tab].slice(0, 200) : [];
     const names = new Set(Library.all(tab).map(x => x.name));
     for ( const raw of list ) {
       if ( !raw || (typeof raw !== "object") ) continue;
-      let name = String(raw.name ?? "Imported").slice(0, 80);
-      for ( let k = 2; names.has(name); k++ ) name = `${String(raw.name ?? "Imported").slice(0, 74)} (${k})`;
+      const base = String(raw.name ?? loc("KPE.Library.ImportedName"));
+      let name = base.slice(0, 80);
+      for ( let k = 2; names.has(name); k++ ) name = `${base.slice(0, 74)} (${k})`;
       names.add(name);
       await Library.save(tab, {...raw, id: null, builtin: false, name}, {copy: true});
       added++;
@@ -114,7 +116,7 @@ export function chooseImport() {
     if ( !file ) return;
     try {
       const n = await importDesigns(await file.text());
-      ui.notifications?.info(game.i18n.format("KPE.Share.Imported", {count: n}));
+      ui.notifications?.info(loc("KPE.Share.Imported", {count: n}));
     } catch(err) {
       ui.notifications?.error(err.message);
     }

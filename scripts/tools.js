@@ -12,6 +12,7 @@ import {Ghost} from "./ghost.js";
 import {selectTokens, selectedTokens, tokenAt} from "./selection.js";
 import {reopenAfterMapWork} from "./window-ui.js";
 import {PERM, can, canAny} from "./perms.js";
+import {loc} from "./i18n.js";
 
 const api = () => game.modules.get(MODULE_ID).api;
 const refreshGuide = () => game.modules.get(HUB_ID)?.api?.guide?.refresh?.();
@@ -35,8 +36,8 @@ export function pointOf(event, p) {
   return canvas.grid.getSnappedPoint(p, {mode: CONST.GRID_SNAPPING_MODES.CENTER});
 }
 
-const snapSquareOption = () => ({label: "Snap to the middle of a square", checked: placeSnap(null),
-  onChange: on => game.settings.set(MODULE_ID, SETTING_PLACE_SNAP, !!on), hint: "Hold Shift to do the opposite for one click"});
+const snapSquareOption = () => ({label: loc("KPE.Guide.SnapSquare"), checked: placeSnap(null),
+  onChange: on => game.settings.set(MODULE_ID, SETTING_PLACE_SNAP, !!on), hint: loc("KPE.Guide.SnapSquareHint")});
 
 /** The Cast tool: the next click picks the token the cast comes from (instead of casting). */
 export const castPick = {on: false};
@@ -50,16 +51,16 @@ export function toggleTarget(token) {
 
 /** A button that opens the Particle Effects window on one of its views (to choose what the tool uses). */
 const chooseIn = (label, view, tab) => ({label, icon: "fa-solid fa-wand-sparkles",
-  hint: "Pick it in the window (or drag one from there straight onto the map)", run: () => api().openWindow({view, tab})});
+  hint: loc("KPE.Guide.ChooseHint"), run: () => api().openWindow({view, tab})});
 
 /** What every map tool's guide has: Undo, and the way back to the window. */
 function commonActions() {
   const history = game.modules.get(HUB_ID)?.api?.history;
   const step = history?.peek?.();
   return [
-    {label: "Undo", icon: "fa-solid fa-rotate-left", disabled: !step, hint: step ? `Undo: ${step.label}` : "Nothing to undo",
+    {label: loc("KPE.Common.Undo"), icon: "fa-solid fa-rotate-left", disabled: !step, hint: step ? loc("KPE.Guide.UndoStep", {label: step.label}) : loc("KPE.Common.NothingToUndo"),
       run: () => history?.undo?.()},
-    {label: "Back to the window", icon: "fa-solid fa-window-restore", hint: "The Particle Effects window, as you left it",
+    {label: loc("KPE.Guide.BackToWindow"), icon: "fa-solid fa-window-restore", hint: loc("KPE.Guide.BackToWindowHint"),
       run: () => api().openWindow()}
   ];
 }
@@ -81,10 +82,10 @@ export function registerTools(kfp) {
     name: "kpeWindow", submodule: MODULE_ID, order: 10, button: true,
     title: "KPE.Tools.Window", icon: "fa-solid fa-wand-sparkles",
     visible: () => canAny(),
-    help: {
-      intro: "Opens the Particle Effects window where you left it: the studio (every look, emitter, effect and wall style), the scene's particles, or its effect walls (switch with the buttons at its top).",
-      lines: [{how: "Drag a card from the studio", what: "onto the map to place it (a wall style onto a wall, an effect onto a token)"}]
-    },
+    help: () => ({
+      intro: loc("KPE.Guide.Window.Intro"),
+      lines: [{how: loc("KPE.Guide.Window.Drag"), what: loc("KPE.Guide.Window.DragWhat")}]
+    }),
     onChange: () => api().openWindow()
   });
 
@@ -94,15 +95,15 @@ export function registerTools(kfp) {
     title: "KPE.Tools.Place", icon: "fa-solid fa-circle-nodes",
     visible: () => can(game.user, PERM.place),
     help: () => ({
-      title: "Place particles", icon: "fa-solid fa-circle-nodes",
-      intro: "Places the particle chosen in the studio as a token, where you click. A see-through copy follows the pointer.",
+      title: loc("KPE.Guide.Place.Title"), icon: "fa-solid fa-circle-nodes",
+      intro: loc("KPE.Guide.Place.Intro"),
       status: State.current("particles")?.name ?? "",
       lines: [
-        {how: "Click", what: "places it (as many as you like)"},
-        {how: "Shift-click", what: "the opposite of the snap switch below, for that click"},
-        {how: "Undo", what: "each one is one step (the History button, or Ctrl+Z)"}
+        {how: loc("KPE.Guide.Click"), what: loc("KPE.Guide.Place.Click")},
+        {how: loc("KPE.Guide.ShiftClick"), what: loc("KPE.Guide.ShiftClickWhat")},
+        {how: loc("KPE.Common.Undo"), what: loc("KPE.Guide.Place.Undo")}
       ],
-      actions: [chooseIn("Choose another particle", "library", "particles")],
+      actions: [chooseIn(loc("KPE.Guide.Place.Choose"), "library", "particles")],
       options: [snapSquareOption()]
     }),
     canvas: {
@@ -123,26 +124,26 @@ export function registerTools(kfp) {
       const atPoint = effect?.spawnAt === "point";
       const caster = selectedTokens()[0]?.name ?? null;
       const n = game.user.targets?.size ?? 0;
-      const status = castPick.on ? "Click the token to cast from"
-        : [effect?.name, caster ? `from ${caster}` : "no caster picked", atPoint ? null : `${n} target${n === 1 ? "" : "s"}`].filter(Boolean).join(" · ");
+      const status = castPick.on ? loc("KPE.Guide.Cast.Picking")
+        : [effect?.name, caster ? loc("KPE.Guide.Cast.From", {name: caster}) : loc("KPE.Guide.Cast.NoCaster"),
+          atPoint ? null : loc(n === 1 ? "KPE.Guide.Cast.TargetOne" : "KPE.Guide.Cast.Targets", {count: n})].filter(Boolean).join(" · ");
       return {
-        title: "Cast", icon: "fa-solid fa-wand-magic-sparkles",
-        intro: atPoint ? "Casts the effect chosen in the studio where you click."
-          : "Casts the effect chosen in the studio from the caster at the tokens you target.",
+        title: loc("KPE.Guide.Cast.Title"), icon: "fa-solid fa-wand-magic-sparkles",
+        intro: atPoint ? loc("KPE.Guide.Cast.IntroPoint") : loc("KPE.Guide.Cast.Intro"),
         status,
         lines: [
-          {how: "Click", what: atPoint ? "casts it there" : "casts it (from the caster, at your targets)"},
-          {how: "Right-click a token", what: "targets it; right-click it again to stop"},
-          {how: "Pick the caster", what: "press the button below, then click the token it comes from (a token you selected before switching to these controls is used too)"},
-          {how: "Undo", what: "each cast is one step (the History button, or Ctrl+Z)"}
+          {how: loc("KPE.Guide.Click"), what: atPoint ? loc("KPE.Guide.Cast.ClickPoint") : loc("KPE.Guide.Cast.Click")},
+          {how: loc("KPE.Guide.Cast.RightToken"), what: loc("KPE.Guide.Cast.RightTokenWhat")},
+          {how: loc("KPE.Guide.Cast.PickCaster"), what: loc("KPE.Guide.Cast.PickCasterWhat")},
+          {how: loc("KPE.Common.Undo"), what: loc("KPE.Guide.Cast.Undo")}
         ],
         actions: [
-          {label: castPick.on ? "Stop picking" : "Pick the caster", icon: "fa-solid fa-user-check", primary: castPick.on,
-            hint: "Then click the token the cast comes from", run: () => {
+          {label: castPick.on ? loc("KPE.Guide.Cast.StopPicking") : loc("KPE.Guide.Cast.PickCaster"), icon: "fa-solid fa-user-check", primary: castPick.on,
+            hint: loc("KPE.Guide.Cast.PickCasterHint"), run: () => {
               castPick.on = !castPick.on;
             }},
-          {label: "Clear targets", icon: "fa-solid fa-bullseye", disabled: !n, run: () => canvas.tokens?.setTargets?.([], {mode: "replace"})},
-          chooseIn("Choose another effect", "library", "effects")
+          {label: loc("KPE.Guide.Cast.ClearTargets"), icon: "fa-solid fa-bullseye", disabled: !n, run: () => canvas.tokens?.setTargets?.([], {mode: "replace"})},
+          chooseIn(loc("KPE.Guide.Cast.Choose"), "library", "effects")
         ],
         options: atPoint ? [snapSquareOption()] : []
       };
@@ -180,15 +181,15 @@ export function registerTools(kfp) {
     help: () => {
       const emitter = State.current("emitters");
       return {
-        title: "Place emitters", icon: "fa-solid fa-fire-flame-curved",
-        intro: "Places the emitter chosen in the studio on the map (a smoking chimney, fireflies over a pond). A burst plays once where you click.",
+        title: loc("KPE.Guide.Emitter.Title"), icon: "fa-solid fa-fire-flame-curved",
+        intro: loc("KPE.Guide.Emitter.Intro"),
         status: emitter?.name ?? "",
         lines: [
-          {how: "Click", what: emitter?.oneShot ? "plays the burst there" : "places it there"},
-          {how: "Right-click near one", what: "removes the nearest fixed emitter (within a square)"},
-          {how: "Onto a token", what: "drag an emitter from the studio onto a token to attach it (it follows the token)"}
+          {how: loc("KPE.Guide.Click"), what: emitter?.oneShot ? loc("KPE.Guide.Emitter.ClickBurst") : loc("KPE.Guide.Emitter.Click")},
+          {how: loc("KPE.Guide.Emitter.Right"), what: loc("KPE.Guide.Emitter.RightWhat")},
+          {how: loc("KPE.Guide.Emitter.Token"), what: loc("KPE.Guide.Emitter.TokenWhat")}
         ],
-        actions: [chooseIn("Choose another emitter", "library", "emitters")],
+        actions: [chooseIn(loc("KPE.Guide.Emitter.Choose"), "library", "emitters")],
         options: [snapSquareOption()]
       };
     },
@@ -244,7 +245,7 @@ export function registerTools(kfp) {
     name: "kpeClear", submodule: MODULE_ID, order: 19, button: true,
     title: "KPE.Tools.Clear", icon: "fa-solid fa-broom",
     visible: () => game.user.isGM,
-    help: {intro: "Removes every particle, aura and emitter from this scene (it asks first; Ctrl+Z brings them back)."},
+    help: () => ({intro: loc("KPE.Guide.Clear.Intro")}),
     onChange: () => api().clearScene({confirm: true})
   });
 }

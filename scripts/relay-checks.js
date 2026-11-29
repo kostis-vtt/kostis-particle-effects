@@ -6,6 +6,7 @@ import {ownershipOf, particleActorId} from "./ownership.js";
 import {ParticleTokens} from "./tokens.js";
 import {LIFETIMES} from "./effect-presets.js";
 import {normalizePreset} from "./presets.js";
+import {loc} from "./i18n.js";
 
 /** Most particles one request may make. */
 export const RELAY_LIMIT = 48;
@@ -17,8 +18,8 @@ const point = p => (p && (typeof p === "object") ? {x: finite(p.x), y: finite(p.
 /** The scene a request is for (players: only the one they are viewing). */
 export function playerScene(sceneId, user) {
   const scene = game.scenes.get(sceneId);
-  if ( !scene ) throw new Error("Scene not found");
-  if ( !user?.isGM && (user?.viewedScene !== scene.id) ) throw new Error("Only on the scene you are viewing");
+  if ( !scene ) throw new Error(loc("KPE.Error.NoScene"));
+  if ( !user?.isGM && (user?.viewedScene !== scene.id) ) throw new Error(loc("KPE.Error.OtherScene"));
   return scene;
 }
 

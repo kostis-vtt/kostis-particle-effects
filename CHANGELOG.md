@@ -86,6 +86,7 @@ The module got its own repository at version 1.3.0; the entries before it are su
   and creatures no longer block particles.
 - Placing on the map or drawing walls closes the window instead of minimizing it; it opens again as you left it,
   unsaved edits included.
+- Every text can be translated: lang/en.json
 
 ## 1.4.0
 

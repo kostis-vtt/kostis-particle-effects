@@ -2,10 +2,10 @@
 // with a full editor for the selection: its look (edited live on the map), token settings and light, attached
 // auras and emitters, its animator motion, and how long it lasts.
 
-import {ANIMATOR_ID, DEL, FLAG_AURAS, FLAG_EMITTERS, FLAG_PARTICLE, FLAG_SPAWN, HUB_ID, MODULE_ID, MODULE_TITLE,
+import {ANIMATOR_ID, DEL, FLAG_AURAS, FLAG_EMITTERS, FLAG_PARTICLE, FLAG_SPAWN, HUB_ID, MODULE_ID,
   NO_HISTORY, animatorApi} from "./const.js";
 import {KINDS} from "./shader.js";
-import {LIGHT_ANIMATIONS, LOOK_FIELDS, PALETTE_PRESETS, TOKEN_LAYERS, TOKEN_SEEN, normalizePreset} from "./presets.js";
+import {LIGHT_ANIMATIONS, LIGHT_ANIMATION_LABELS, LOOK_FIELDS, PALETTE_LABELS, PALETTE_PRESETS, TOKEN_LAYERS, TOKEN_SEEN, normalizePreset} from "./presets.js";
 import {normalizeAura} from "./auras.js";
 import {Library} from "./library.js";
 import {ParticleTokens} from "./tokens.js";
@@ -22,14 +22,20 @@ import {saveCollision} from "./collision-tool.js";
 import {PLAYER_COLLISION, isPlayerOwned, overPlayerLimits} from "./obstacles.js";
 import {lineSegments, normalizeCollision} from "./collision.js";
 import {LOOK_GROUPS, VIEW_ACTIONS, WindowView, closeForMapWork, fmt, help, registerView, selectOptions, viewsContext} from "./window-ui.js";
+import {loc, localized} from "./i18n.js";
 
-const L = (key, data) => (data ? game.i18n.format(`KPE.Undo.${key}`, data) : game.i18n.localize(`KPE.Undo.${key}`));
 /** Token fields each setting changes (for undo). */
 const TOKEN_FIELDS = {
   size: ["width", "height", "x", "y"], lightRadius: ["light"], lightAlpha: ["light"], lightColor: ["light"], lightAnimation: ["light"],
   // (Kept in the particle's own flag, which every snapshot holds)
   layer: [], seen: []
 };
+/** What each token setting is called in its undo step ("Change size"). */
+const FIELD_NAMES = localized({size: "KPE.Manager.Field.size", alpha: "KPE.Manager.Field.alpha", elevation: "KPE.Manager.Field.elevation",
+  rotation: "KPE.Manager.Field.rotation", lockRotation: "KPE.Manager.Field.lockRotation", disposition: "KPE.Manager.Field.disposition",
+  hidden: "KPE.Manager.Field.hidden", name: "KPE.Manager.Field.name", lightRadius: "KPE.Manager.Field.lightRadius",
+  lightAlpha: "KPE.Manager.Field.lightAlpha", lightColor: "KPE.Manager.Field.lightColor", lightAnimation: "KPE.Manager.Field.lightAnimation",
+  layer: "KPE.Manager.Field.layer", seen: "KPE.Manager.Field.seen"});
 /** Token settings that live in a particle's preset. */
 const PRESET_TOKEN_KEYS = ["layer", "seen"];
 
@@ -42,13 +48,16 @@ function lookFor(preset, doc) {
 
 const {ApplicationV2, HandlebarsApplicationMixin, DialogV2} = foundry.applications.api;
 
-const FILTERS = {
-  all: {label: "All", icon: "fa-solid fa-layer-group"},
-  particles: {label: "Particles", icon: "fa-solid fa-circle-nodes"},
-  decorated: {label: "With auras or emitters", icon: "fa-solid fa-sun"},
-  moving: {label: "Animated", icon: "fa-solid fa-route"},
-  spawned: {label: "From casts", icon: "fa-solid fa-wand-magic-sparkles"}
-};
+const FILTERS = localized({
+  all: {label: "KPE.Manager.Filter.All", icon: "fa-solid fa-layer-group"},
+  particles: {label: "KPE.Manager.Filter.Particles", icon: "fa-solid fa-circle-nodes"},
+  decorated: {label: "KPE.Manager.Filter.Decorated", icon: "fa-solid fa-sun"},
+  moving: {label: "KPE.Manager.Filter.Moving", icon: "fa-solid fa-route"},
+  spawned: {label: "KPE.Manager.Filter.Spawned", icon: "fa-solid fa-wand-magic-sparkles"}
+});
+/** The token dispositions, as the Control tab lists them. */
+const DISPOSITIONS = localized([[-1, "KPE.Manager.Disposition.Hostile"], [0, "KPE.Manager.Disposition.Neutral"],
+  [1, "KPE.Manager.Disposition.Friendly"], [-2, "KPE.Manager.Disposition.Secret"]]);
 const kaa = () => animatorApi();
 
 export class ParticleManager extends WindowView(HandlebarsApplicationMixin(ApplicationV2)) {
@@ -57,7 +66,7 @@ export class ParticleManager extends WindowView(HandlebarsApplicationMixin(Appli
     id: "kpe-manager",
     // (Always dark: the family's colours are made for it, whatever the interface theme)
     classes: ["themed", "theme-dark", "kfp-app", "kpe-studio", "kpe-manager"],
-    window: {title: `${MODULE_TITLE}: Scene particles`, icon: "fa-solid fa-list-check", resizable: true},
+    window: {title: "KPE.Manager.Title", icon: "fa-solid fa-list-check", resizable: true},
     position: {width: 960, height: 700},
     actions: {
       ...VIEW_ACTIONS,
@@ -306,10 +315,10 @@ export class ParticleManager extends WindowView(HandlebarsApplicationMixin(Appli
       const auras = Object.keys(d.getFlag(MODULE_ID, FLAG_AURAS) ?? {}).length;
       const emitters = Object.keys(d.getFlag(MODULE_ID, FLAG_EMITTERS) ?? {}).length;
       let life = null;
-      if ( spawn?.lifetime === "timed" && spawn.until ) life = `${Math.max(0, Math.ceil((spawn.until - now) / 1000))} s`;
-      else if ( spawn?.lifetime === "animation" ) life = "until it lands";
+      if ( spawn?.lifetime === "timed" && spawn.until ) life = loc("KPE.Manager.Life.Seconds", {seconds: Math.max(0, Math.ceil((spawn.until - now) / 1000))});
+      else if ( spawn?.lifetime === "animation" ) life = loc("KPE.Manager.Life.UntilLands");
       return {
-        id: d.id, name: d.name, particle: !!preset, kind: preset ? KINDS[preset.kind]?.label : "Token",
+        id: d.id, name: d.name, particle: !!preset, kind: preset ? KINDS[preset.kind]?.label : loc("KPE.Manager.KindToken"),
         thumb: preset ? this.#thumb(preset) : (d.texture?.src ?? ""),
         size: d.width, auras, emitters, hidden: d.hidden, spawned: !!spawn, life,
         moving: status.playing, paused: status.paused, anim: status.anim?.name ?? null,
@@ -349,15 +358,15 @@ export class ParticleManager extends WindowView(HandlebarsApplicationMixin(Appli
     const parts = this.#particles();
     ctx.primary = {id: d0.id, name: d0.name};
     ctx.tabs = [
-      {key: "look", label: "Look", icon: "fa-solid fa-palette", hint: "Its kind, colours and pattern", disabled: !parts.length},
-      {key: "shape", label: "Shape", icon: "fa-solid fa-draw-polygon", hint: "Its outline, drawn by hand, and its centre", disabled: !parts.length},
-      {key: "collision", label: "Collision", icon: "fa-solid fa-road-barrier", hint: "Lines nothing passes through (real walls)", disabled: !parts.length},
-      {key: "seen", label: "Seen", icon: "fa-solid fa-eye", hint: "Drawing order, opacity, and who sees it"},
-      {key: "control", label: "Control", icon: "fa-solid fa-users", hint: "Who moves and changes it, and its side"},
-      {key: "token", label: "Token", icon: "fa-solid fa-user", hint: "Name, size, turning and light"},
-      {key: "attach", label: "Auras & emitters", icon: "fa-solid fa-sun", hint: "Auras and particle emitters it wears"},
-      {key: "motion", label: "Motion", icon: "fa-solid fa-route", hint: "Its animator motion"},
-      {key: "life", label: "Lifetime", icon: "fa-solid fa-hourglass-half", hint: "How long it stays", disabled: !parts.length}
+      {key: "look", label: loc("KPE.Manager.Tab.Look"), icon: "fa-solid fa-palette", hint: loc("KPE.Manager.Tab.LookHint"), disabled: !parts.length},
+      {key: "shape", label: loc("KPE.Manager.Tab.Shape"), icon: "fa-solid fa-draw-polygon", hint: loc("KPE.Manager.Tab.ShapeHint"), disabled: !parts.length},
+      {key: "collision", label: loc("KPE.Manager.Tab.Collision"), icon: "fa-solid fa-road-barrier", hint: loc("KPE.Manager.Tab.CollisionHint"), disabled: !parts.length},
+      {key: "seen", label: loc("KPE.Manager.Tab.Seen"), icon: "fa-solid fa-eye", hint: loc("KPE.Manager.Tab.SeenHint")},
+      {key: "control", label: loc("KPE.Manager.Tab.Control"), icon: "fa-solid fa-users", hint: loc("KPE.Manager.Tab.ControlHint")},
+      {key: "token", label: loc("KPE.Manager.Tab.Token"), icon: "fa-solid fa-user", hint: loc("KPE.Manager.Tab.TokenHint")},
+      {key: "attach", label: loc("KPE.Manager.Tab.Attach"), icon: "fa-solid fa-sun", hint: loc("KPE.Manager.Tab.AttachHint")},
+      {key: "motion", label: loc("KPE.Manager.Tab.Motion"), icon: "fa-solid fa-route", hint: loc("KPE.Manager.Tab.MotionHint")},
+      {key: "life", label: loc("KPE.Manager.Tab.Life"), icon: "fa-solid fa-hourglass-half", hint: loc("KPE.Manager.Tab.LifeHint"), disabled: !parts.length}
     ];
     // Looks, shapes, collision and lifetimes are for particles only (a hero wearing an aura must never get a despawn timer)
     if ( ["look", "shape", "collision", "life"].includes(this.#tab) && !parts.length ) this.#tab = "token";
@@ -380,9 +389,9 @@ export class ParticleManager extends WindowView(HandlebarsApplicationMixin(Appli
         draft, dirty: !!draft._dirty, particles: parts.length,
         kinds: Object.entries(KINDS).map(([k, v]) => ({value: k, label: v.label, selected: k === draft.kind})),
         palette: draft.palette.map((c, i) => ({i, value: c})),
-        palettes: Object.entries(PALETTE_PRESETS).map(([key, colors]) => ({key, gradient: `linear-gradient(90deg, ${colors.join(", ")})`})),
+        palettes: Object.entries(PALETTE_PRESETS).map(([key, colors]) => ({key, label: PALETTE_LABELS[key] ?? key, gradient: `linear-gradient(90deg, ${colors.join(", ")})`})),
         outline: {...outlineToolsContext(draft.outline, this.#mold.molding),
-          centreTip: "Put each token's centre in the middle of its shape and fit the token round it (the shape stays where it is on the map)"},
+          centreTip: loc("KPE.Manager.Shape.CentreEachTip")},
         // A rune circle can become a seal: an effect wall in its look, stretched over a room (walls are the GM's)
         canSeal: game.user.isGM && (parts.length === 1) && (draft.kind === "rune"),
         groups: LOOK_GROUPS.map(g => ({label: g.label, fields: g.keys.map(k => {
@@ -399,12 +408,11 @@ export class ParticleManager extends WindowView(HandlebarsApplicationMixin(Appli
     ctx.token = {
       name: d0.name, size: d0.width, alpha: d0.alpha ?? 1, elevation: d0.elevation ?? 0, rotation: Math.round(d0.rotation ?? 0),
       lockRotation: !!d0.lockRotation, hidden: !!d0.hidden,
-      dispositions: [[-1, "Hostile"], [0, "Neutral"], [1, "Friendly"], [-2, "Secret"]]
-        .map(([v, label]) => ({value: v, label, selected: v === d0.disposition})),
+      dispositions: DISPOSITIONS.map(([v, label]) => ({value: v, label, selected: v === d0.disposition})),
       lightRadius: Math.round(((light.dim ?? 0) / distance) * 100) / 100,
       lightAlpha: Math.round((light.alpha ?? 0.5) * 100) / 100,
       lightColor: light.color ? String(light.color) : (parts[0] ? normalizePreset(parts[0].getFlag(MODULE_ID, FLAG_PARTICLE).preset).palette[2] : "#ffffff"),
-      lightAnimations: LIGHT_ANIMATIONS.map(v => ({value: v, label: v, selected: (light.animation?.type ?? "none") === v || (!light.animation?.type && v === "none")}))
+      lightAnimations: LIGHT_ANIMATIONS.map(v => ({value: v, label: LIGHT_ANIMATION_LABELS[v] ?? v, selected: (light.animation?.type ?? "none") === v || (!light.animation?.type && v === "none")}))
     };
     if ( parts.length ) {
       const t = normalizePreset(parts[0].getFlag(MODULE_ID, FLAG_PARTICLE).preset).token;
@@ -579,7 +587,7 @@ export class ParticleManager extends WindowView(HandlebarsApplicationMixin(Appli
       if ( cur ) {
         const before = snapshot([d0]);
         await d0.update({flags: {[MODULE_ID]: {[FLAG_AURAS]: {[id]: {...cur, [key]: value}}}}}, {[NO_HISTORY]: true});
-        remember(L("EditAura"), () => restore(this.scene, before), this.scene);
+        remember(loc("KPE.Undo.EditAura"), () => restore(this.scene, before), this.scene);
       }
       return this.render();
     }
@@ -673,7 +681,7 @@ export class ParticleManager extends WindowView(HandlebarsApplicationMixin(Appli
     this.#controlPending = false;
     const scene = this.scene;
     const undo = await setControl(scene, parts, spec);
-    if ( undo ) remember(L("Control", {count: parts.length}), undo, scene);
+    if ( undo ) remember(loc("KPE.Undo.Control", {count: parts.length}), undo, scene);
     else ui.notifications.warn("KPE.Warn.NoParticleActor", {localize: true});
     this.render();
   }
@@ -713,7 +721,7 @@ export class ParticleManager extends WindowView(HandlebarsApplicationMixin(Appli
     });
     const before = snapshot(docs, TOKEN_FIELDS[key] ?? [key === "lightRadius" ? "light" : key]);
     await scene.updateEmbeddedDocuments("Token", updates, {[NO_HISTORY]: true, ...PLACE});
-    remember(L("EditToken", {field: game.i18n.localize(`KPE.Manager.Field.${key}`)}), () => restore(scene, before), scene);
+    remember(loc("KPE.Undo.EditToken", {field: FIELD_NAMES[key] ?? key}), () => restore(scene, before), scene);
     this.render();
   }
 
@@ -753,7 +761,7 @@ export class ParticleManager extends WindowView(HandlebarsApplicationMixin(Appli
     ParticleTokens.previewLook(parts.map(d => d.id), null);
     const before = snapshot(parts, ["x", "y", "width", "height", "texture.src"]);
     await scene.updateEmbeddedDocuments("Token", updates, {[NO_HISTORY]: true, ...PLACE});
-    remember(L("Centre", {count: updates.length}), () => restore(scene, before), scene);
+    remember(loc("KPE.Undo.Centre", {count: updates.length}), () => restore(scene, before), scene);
     this.#draft = null;
     this.#draftFor = "";
     this.render();
@@ -886,7 +894,7 @@ export class ParticleManager extends WindowView(HandlebarsApplicationMixin(Appli
     const scene = this.scene;
     const before = snapshot(parts, ["texture.src", "light"]);
     await scene.updateEmbeddedDocuments("Token", updates, {[NO_HISTORY]: true});
-    remember(L("Look", {count: parts.length}), () => restore(scene, before), scene);
+    remember(loc("KPE.Undo.Look", {count: parts.length}), () => restore(scene, before), scene);
     this.#draft = null;
     this.#draftFor = "";
     ui.notifications.info(game.i18n.format("KPE.Info.LookApplied", {count: parts.length}));
@@ -996,7 +1004,7 @@ export class ParticleManager extends WindowView(HandlebarsApplicationMixin(Appli
     const scene = this.scene;
     const before = snapshot(parts);
     await scene.updateEmbeddedDocuments("Token", updates, {[NO_HISTORY]: true});
-    remember(L("Lifetime"), () => restore(scene, before), scene);
+    remember(loc("KPE.Undo.Lifetime"), () => restore(scene, before), scene);
     this.render();
   }
 
@@ -1035,7 +1043,7 @@ export class ParticleManager extends WindowView(HandlebarsApplicationMixin(Appli
     const scene = this.scene;
     const made = await scene.createEmbeddedDocuments("Token", data, {[NO_HISTORY]: true});
     const ids = made.map(d => d.id);
-    remember(L("Duplicate", {count: ids.length}), () => removeTokens(scene, ids), scene);
+    remember(loc("KPE.Undo.Duplicate", {count: ids.length}), () => removeTokens(scene, ids), scene);
     this.select(ids);
     this.render();
   }
@@ -1049,8 +1057,9 @@ export class ParticleManager extends WindowView(HandlebarsApplicationMixin(Appli
   static async #onDelete() {
     const docs = this.#docs();
     if ( !docs.length ) return;
-    const ok = await DialogV2.confirm({window: {title: "Delete"},
-      content: `<p>Delete ${docs.length === 1 ? `<strong>${foundry.utils.escapeHTML(docs[0].name)}</strong>` : `${docs.length} tokens`}?</p>`});
+    const ok = await DialogV2.confirm({window: {title: loc("KPE.Manager.DeleteTitle")},
+      content: `<p>${docs.length === 1 ? loc("KPE.Manager.DeleteOne", {name: foundry.utils.escapeHTML(docs[0].name)})
+        : loc("KPE.Manager.DeleteMany", {count: docs.length})}</p>`});
     if ( !ok ) return;
     // Particles go; other tokens only lose their auras and emitters
     const scene = this.scene;
@@ -1063,7 +1072,7 @@ export class ParticleManager extends WindowView(HandlebarsApplicationMixin(Appli
       await scene.updateEmbeddedDocuments("Token", others.map(d => ({_id: d.id, flags: {[MODULE_ID]: {[FLAG_AURAS]: DEL(), [FLAG_EMITTERS]: DEL()}}})),
         {[NO_HISTORY]: true});
     }
-    remember(L("Delete", {count: docs.length}), async () => {
+    remember(loc("KPE.Undo.Delete", {count: docs.length}), async () => {
       await recreate(scene, saved);
       await restore(scene, before);
     }, scene);

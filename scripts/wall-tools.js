@@ -9,6 +9,7 @@ import {Walls} from "./walls-api.js";
 import {sceneWalls, wallsOf} from "./effect-walls.js";
 import {simplifyPath} from "./wall-geometry.js";
 import {drawSnapMark, snapOption, snapPoint} from "./snap.js";
+import {loc, localized} from "./i18n.js";
 
 const {DialogV2} = foundry.applications.api;
 const hub = () => game.modules.get(HUB_ID)?.api;
@@ -20,12 +21,12 @@ async function pickWallShape({preset=null, shape="rect"}={}) {
   const options = presets.map(p => `<option value="${esc(p.id)}" ${p.id === preset ? "selected" : ""}>${esc(p.name)}${p.builtin ? "" : " ★"}</option>`).join("");
   const shapes = Object.entries(WALL_SHAPES).filter(([k]) => k !== "walls")
     .map(([k, s]) => `<option value="${k}" ${k === shape ? "selected" : ""}>${esc(s.label)}</option>`).join("");
-  const content = `<div class="form-group"><label>Effect</label><div class="form-fields"><select name="preset">${options}</select></div></div>
-    <div class="form-group"><label>Shape</label><div class="form-fields"><select name="shape">${shapes}</select></div>
-    <p class="hint">${esc(game.i18n.localize("KPE.Info.WallShapeHint"))}</p></div>`;
+  const content = `<div class="form-group"><label>${esc(loc("KPE.WallConfig.Effect"))}</label><div class="form-fields"><select name="preset">${options}</select></div></div>
+    <div class="form-group"><label>${esc(loc("KPE.WallTools.Shape"))}</label><div class="form-fields"><select name="shape">${shapes}</select></div>
+    <p class="hint">${esc(loc("KPE.Info.WallShapeHint"))}</p></div>`;
   try {
-    return await DialogV2.prompt({window: {title: game.i18n.localize("KPE.Tools.WallShape")}, content, rejectClose: false,
-      ok: {label: "Draw", icon: "fa-solid fa-pen", callback: (_event, button) => ({preset: button.form.elements.preset.value,
+    return await DialogV2.prompt({window: {title: loc("KPE.Tools.WallShape")}, content, rejectClose: false,
+      ok: {label: loc("KPE.WallTools.Draw"), icon: "fa-solid fa-pen", callback: (_event, button) => ({preset: button.form.elements.preset.value,
         shape: button.form.elements.shape.value})}}) ?? null;
   } catch(err) {
     return null;
@@ -33,15 +34,15 @@ async function pickWallShape({preset=null, shape="rect"}={}) {
 }
 
 /** Ask which wall effect to use. Resolves to a preset id, or null if the dialog is closed. */
-export async function pickWallEffect({title="Wall effect", current=null, hint=""}={}) {
+export async function pickWallEffect({title=null, current=null, hint=""}={}) {
   const presets = Library.all("walls");
   if ( !presets.length ) return null;
   const options = presets.map(p => `<option value="${esc(p.id)}" ${p.id === current ? "selected" : ""}>${esc(p.name)}${p.builtin ? "" : " ★"}</option>`).join("");
-  const content = `<div class="form-group"><label>Effect</label><div class="form-fields"><select name="preset">${options}</select></div>
+  const content = `<div class="form-group"><label>${esc(loc("KPE.WallConfig.Effect"))}</label><div class="form-fields"><select name="preset">${options}</select></div>
     ${hint ? `<p class="hint">${esc(hint)}</p>` : ""}</div>`;
   try {
-    return await DialogV2.prompt({window: {title}, content, rejectClose: false,
-      ok: {label: "Use it", icon: "fa-solid fa-check", callback: (_event, button) => button.form.elements.preset.value}}) ?? null;
+    return await DialogV2.prompt({window: {title: title ?? loc("KPE.WallTools.WallEffect")}, content, rejectClose: false,
+      ok: {label: loc("KPE.WallTools.UseIt"), icon: "fa-solid fa-check", callback: (_event, button) => button.form.elements.preset.value}}) ?? null;
   } catch(err) {
     return null;
   }
@@ -135,17 +136,17 @@ export function addWallControls(controls) {
     name: "kpeWallPaint", order: 20, title: "KPE.Tools.WallPaint", icon: "fa-solid fa-fire-flame-curved",
     toggle: true, active: !!WallPainter.armed,
     toolclip: {heading: "KPE.Tools.WallPaint", items: [
-      {paragraph: "While this is on, the walls you draw with Foundry's wall tool (any kind: walls, doors, windows, invisible walls) get the effect you pick when you turn it on."},
-      {heading: "Walls drawn end to end", content: "share one effect that flows round their corners (Ctrl-click chains them; for the mouse alone, use Draw walls with an effect, point by point, in the Kostis's Flying Paths controls)"},
-      {heading: "Turn it off", content: "click it again"}
+      {paragraph: loc("KPE.WallTools.PaintClip")},
+      {heading: loc("KPE.WallTools.PaintClipJoined"), content: esc(loc("KPE.WallTools.PaintClipJoinedText"))},
+      {heading: loc("KPE.WallTools.PaintClipOff"), content: esc(loc("KPE.WallTools.PaintClipOffText"))}
     ]},
     onChange: async (_event, active) => {
       if ( !active ) {
         WallPainter.disarm();
         return;
       }
-      const id = await pickWallEffect({title: game.i18n.localize("KPE.Tools.WallPaint"), current: WallPainter.armed?.preset.id,
-        hint: game.i18n.localize("KPE.Info.WallPaintHint")});
+      const id = await pickWallEffect({title: loc("KPE.Tools.WallPaint"), current: WallPainter.armed?.preset.id,
+        hint: loc("KPE.Info.WallPaintHint")});
       if ( !id ) {
         WallPainter.disarm();
         return untoggle();
@@ -159,19 +160,19 @@ export function addWallControls(controls) {
   walls.tools.kpeWallApply = {
     name: "kpeWallApply", order: 21, title: "KPE.Tools.WallApply", icon: "fa-solid fa-wand-magic-sparkles", button: true,
     toolclip: {heading: "KPE.Tools.WallApply", items: [
-      {paragraph: "Select walls first (the select tool: drag a box round them, or Shift-click), then click this and pick an effect. Walls joined end to end share it; an open door leaves a gap."},
-      {heading: "Or", content: "drag a wall style from the studio onto a wall"}
+      {paragraph: loc("KPE.WallTools.ApplyClip")},
+      {heading: loc("KPE.WallTools.ApplyClipOr"), content: esc(loc("KPE.WallTools.ApplyClipOrText"))}
     ]},
     onChange: async () => {
       const docs = selectedWalls();
       if ( !docs.length ) return ui.notifications.warn("KPE.Warn.SelectWalls", {localize: true});
-      const id = await pickWallEffect({title: game.i18n.format("KPE.Tools.WallApplyCount", {count: docs.length})});
+      const id = await pickWallEffect({title: loc("KPE.Tools.WallApplyCount", {count: docs.length})});
       if ( id ) await Walls.apply(id, docs);
     }
   };
   walls.tools.kpeWallUnapply = {
     name: "kpeWallUnapply", order: 22, title: "KPE.Tools.WallUnapply", icon: "fa-solid fa-eraser", button: true,
-    toolclip: {heading: "KPE.Tools.WallUnapply", items: [{paragraph: "Select walls first, then click this: they stay walls, without the effect (Ctrl+Z puts it back)."}]},
+    toolclip: {heading: "KPE.Tools.WallUnapply", items: [{paragraph: loc("KPE.WallTools.UnapplyClip")}]},
     onChange: async () => {
       const docs = selectedWalls();
       if ( !docs.length ) return ui.notifications.warn("KPE.Warn.SelectWalls", {localize: true});
@@ -180,7 +181,7 @@ export function addWallControls(controls) {
   };
   walls.tools.kpeWallManager = {
     name: "kpeWallManager", order: 23, title: "KPE.Tools.Walls", icon: "fa-solid fa-road-barrier", button: true,
-    toolclip: {heading: "KPE.Tools.Walls", items: [{paragraph: "Opens the Effect walls view: every effect wall on this scene, to draw new ones, change them or remove them."}]},
+    toolclip: {heading: "KPE.Tools.Walls", items: [{paragraph: loc("KPE.WallTools.ManagerClip")}]},
     onChange: () => game.modules.get(MODULE_ID).api.openWalls()
   };
 }
@@ -198,20 +199,20 @@ export function addWallConfigField(app, element) {
   const scene = doc.parent;
   const mine = doc.getFlag(MODULE_ID, FLAG_WALL_EFFECT)?.id ?? null;
   const effects = sceneWalls(scene).filter(w => w.source.kind === "walls");
-  const options = [`<option value="">${esc(game.i18n.localize("KPE.WallConfig.None"))}</option>`];
+  const options = [`<option value="">${esc(loc("KPE.WallConfig.None"))}</option>`];
   if ( effects.length ) {
-    options.push(`<optgroup label="${esc(game.i18n.localize("KPE.WallConfig.OnScene"))}">`
+    options.push(`<optgroup label="${esc(loc("KPE.WallConfig.OnScene"))}">`
       + effects.map(w => `<option value="effect:${esc(w.id)}" ${w.id === mine ? "selected" : ""}>${esc(w.name)} (${wallsOf(w.id, scene).length})</option>`).join("")
       + "</optgroup>");
   }
-  options.push(`<optgroup label="${esc(game.i18n.localize("KPE.WallConfig.New"))}">`
+  options.push(`<optgroup label="${esc(loc("KPE.WallConfig.New"))}">`
     + Library.all("walls").map(p => `<option value="preset:${esc(p.id)}">${esc(p.name)}</option>`).join("") + "</optgroup>");
   const field = document.createElement("fieldset");
   field.className = "kpe-wall-effect";
-  field.innerHTML = `<legend>${esc(game.i18n.localize("KPE.WallConfig.Legend"))}</legend>
-    <div class="form-group"><label>${esc(game.i18n.localize("KPE.WallConfig.Effect"))}</label>
+  field.innerHTML = `<legend>${esc(loc("KPE.WallConfig.Legend"))}</legend>
+    <div class="form-group"><label>${esc(loc("KPE.WallConfig.Effect"))}</label>
     <div class="form-fields"><select data-kpe-effect>${options.join("")}</select></div>
-    <p class="hint">${esc(game.i18n.localize("KPE.WallConfig.Hint"))}</p></div>`;
+    <p class="hint">${esc(loc("KPE.WallConfig.Hint"))}</p></div>`;
   const select = field.querySelector("select");
   select.addEventListener("change", async event => {
     event.stopPropagation();
@@ -230,13 +231,13 @@ export function addWallConfigField(app, element) {
 /*  Drawing new walls as a shape                */
 /* -------------------------------------------- */
 
-export const WALL_SHAPES = {
-  walls: {label: "Foundry's wall tool", icon: "fa-solid fa-block-brick"},
-  points: {label: "Point by point", icon: "fa-solid fa-share-nodes"},
-  rect: {label: "Rectangle", icon: "fa-regular fa-square"},
-  ellipse: {label: "Circle / ellipse", icon: "fa-regular fa-circle"},
-  freehand: {label: "Freehand", icon: "fa-solid fa-signature"}
-};
+export const WALL_SHAPES = localized({
+  walls: {label: "KPE.WallTools.ShapeWalls", icon: "fa-solid fa-block-brick"},
+  points: {label: "KPE.WallTools.ShapePoints", icon: "fa-solid fa-share-nodes"},
+  rect: {label: "KPE.WallTools.ShapeRect", icon: "fa-regular fa-square"},
+  ellipse: {label: "KPE.WallTools.ShapeEllipse", icon: "fa-regular fa-circle"},
+  freehand: {label: "KPE.WallTools.ShapeFreehand", icon: "fa-solid fa-signature"}
+});
 
 /**
  * The path a shape makes between two corners (a freehand stroke: its points), or null when it is too small.
@@ -339,28 +340,29 @@ export class WallShapeTool {
     const name = this.#options.preset?.name;
     const pts = this.#points?.points.length ?? 0;
     const lines = shape === "points" ? [
-      {how: "Click", what: "adds a wall's end (each click draws the next wall from the last)"},
-      {how: "Click the first point", what: "closes the walls into a room"},
-      {how: "Double-click or right-click", what: "finishes the walls here"}
+      {how: loc("KPE.WallTools.Guide.Click"), what: loc("KPE.WallTools.Guide.ClickWhat")},
+      {how: loc("KPE.WallTools.Guide.ClickFirst"), what: loc("KPE.WallTools.Guide.ClickFirstWhat")},
+      {how: loc("KPE.WallTools.Guide.Finish"), what: loc("KPE.WallTools.Guide.FinishWhat")}
     ] : [
-      {how: "Drag", what: shape === "freehand" ? "draws the walls along your stroke (end near the start to close them)"
-        : (shape === "ellipse" ? "draws a circle or an ellipse of walls in that box" : "draws a room of walls from corner to corner")}
+      {how: loc("KPE.WallTools.Guide.Drag"), what: shape === "freehand" ? loc("KPE.WallTools.Guide.DragFreehand")
+        : (shape === "ellipse" ? loc("KPE.WallTools.Guide.DragEllipse") : loc("KPE.WallTools.Guide.DragRect"))}
     ];
-    lines.push({how: "Right-click (not drawing)", what: "choose another effect or shape"},
-      {how: "Snapping", what: "ends jump to nearby wall ends, door edges and grid points (Shift: the opposite)"},
-      {how: "The new walls", what: "stop what the effect stops; change their kind on the Walls layer (double-click a wall)"},
-      {how: "Undo", what: "each shape is one step (Ctrl+Z, or the History button)"});
+    lines.push({how: loc("KPE.WallTools.Guide.RightClick"), what: loc("KPE.WallTools.Guide.RightClickWhat")},
+      {how: loc("KPE.WallTools.Guide.Snapping"), what: loc("KPE.WallTools.Guide.SnappingWhat")},
+      {how: loc("KPE.WallTools.Guide.NewWalls"), what: loc("KPE.WallTools.Guide.NewWallsWhat")},
+      {how: loc("KPE.Common.Undo"), what: loc("KPE.WallTools.Guide.UndoWhat")});
     const actions = this.#points ? [
-      {label: "Finish here", icon: "fa-solid fa-check", primary: true, disabled: pts < 2, run: () => this.finish(false)},
-      {label: "Close into a room", icon: "fa-solid fa-circle-notch", disabled: pts < 3, run: () => this.finish(true)},
-      {label: "Cancel", icon: "fa-solid fa-xmark", run: () => this.#cancel()}
+      {label: loc("KPE.WallTools.Guide.FinishHere"), icon: "fa-solid fa-check", primary: true, disabled: pts < 2, run: () => this.finish(false)},
+      {label: loc("KPE.WallTools.Guide.CloseRoom"), icon: "fa-solid fa-circle-notch", disabled: pts < 3, run: () => this.finish(true)},
+      {label: loc("KPE.Common.Cancel"), icon: "fa-solid fa-xmark", run: () => this.#cancel()}
     ] : [
-      {label: "Choose effect and shape", icon: "fa-solid fa-sliders", primary: !name, run: () => this.#choose()}
+      {label: loc("KPE.WallTools.Guide.Choose"), icon: "fa-solid fa-sliders", primary: !name, run: () => this.#choose()}
     ];
+    const ptsText = pts ? ` · ${loc(pts === 1 ? "KPE.WallTools.Guide.Point" : "KPE.WallTools.Guide.Points", {count: pts})}` : "";
     return {
-      title: "Draw walls with an effect", icon: "fa-solid fa-draw-polygon",
-      intro: "Real Foundry walls, drawn with an animated effect on them.",
-      status: name ? `${name} · ${WALL_SHAPES[shape]?.label ?? shape}${pts ? ` · ${pts} point${pts === 1 ? "" : "s"}` : ""}` : "Choose an effect first",
+      title: loc("KPE.WallTools.Guide.Title"), icon: "fa-solid fa-draw-polygon",
+      intro: loc("KPE.WallTools.Guide.Intro"),
+      status: name ? `${name} · ${WALL_SHAPES[shape]?.label ?? shape}${ptsText}` : loc("KPE.WallTools.Guide.ChooseFirst"),
       lines, actions, options: [snapOption()]
     };
   }

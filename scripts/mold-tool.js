@@ -16,6 +16,7 @@ import {centreUpdate, frameOf, pivotUpdate, toLocal, toWorld} from "./shape-fram
 import {drawSnapMark, snapOption, snapPoint} from "./snap.js";
 import {setSmooth} from "./outline.js";
 import {FLAG_OBSTACLE} from "./obstacles.js";
+import {loc} from "./i18n.js";
 
 const hub = () => game.modules.get(HUB_ID)?.api;
 
@@ -54,27 +55,27 @@ export class MoldTool {
   static help() {
     const doc = this.target;
     return {
-      title: "Mold", icon: "fa-solid fa-hand",
-      intro: "Shape a particle by hand right where it stands, and move its centre (the blue cross).",
-      status: doc ? `Shaping “${doc.name}”` : "Click a particle to pick it",
+      title: loc("KPE.Guide.Mold.Title"), icon: "fa-solid fa-hand",
+      intro: loc("KPE.Guide.Mold.Intro"),
+      status: doc ? loc("KPE.Guide.Mold.Shaping", {name: doc.name}) : loc("KPE.Guide.PickParticle"),
       lines: [
-        {how: "Click a particle", what: "picks it (its outline's points and its centre show)"},
-        {how: "Drag a point", what: "moves it"},
-        {how: "Drag an edge", what: "pulls a new corner out of it"},
-        {how: "Drag inside", what: "moves the whole outline"},
-        {how: "Double-click a point", what: "makes it a sharp corner, or round again"},
-        {how: "Double-click an edge", what: "adds a point there"},
-        {how: "Right-click a point", what: "removes it"},
-        {how: "Drag the cross", what: "moves the particle's centre (the shape stays where it is)"},
-        {how: "Double-click the cross", what: "puts the centre in the middle of the shape"},
-        {how: "Undo", what: "every change is one step (Ctrl+Z, or the History button)"}
+        {how: loc("KPE.Guide.ClickParticle"), what: loc("KPE.Guide.Mold.ClickParticle")},
+        {how: loc("KPE.Guide.Mold.DragPoint"), what: loc("KPE.Guide.MovesIt")},
+        {how: loc("KPE.Guide.Mold.DragEdge"), what: loc("KPE.Guide.Mold.DragEdgeWhat")},
+        {how: loc("KPE.Guide.Mold.DragInside"), what: loc("KPE.Guide.Mold.DragInsideWhat")},
+        {how: loc("KPE.Guide.Mold.DoublePoint"), what: loc("KPE.Guide.Mold.DoublePointWhat")},
+        {how: loc("KPE.Guide.Mold.DoubleEdge"), what: loc("KPE.Guide.AddsPoint")},
+        {how: loc("KPE.Guide.RightPoint"), what: loc("KPE.Guide.RemovesIt")},
+        {how: loc("KPE.Guide.Mold.DragCross"), what: loc("KPE.Guide.Mold.DragCrossWhat")},
+        {how: loc("KPE.Guide.Mold.DoubleCross"), what: loc("KPE.Guide.Mold.DoubleCrossWhat")},
+        {how: loc("KPE.Common.Undo"), what: loc("KPE.Guide.Mold.UndoWhat")}
       ],
       actions: [
-        {label: "Centre on its shape", icon: "fa-solid fa-crosshairs", disabled: !doc, run: () => this.centre(),
-          hint: "Put the token's centre in the middle of its shape and fit the token round it"},
-        {label: "All corners", icon: "fa-solid fa-draw-polygon", disabled: !doc, run: () => this.smooth(0), hint: "Make every point a sharp corner"},
-        {label: "All curves", icon: "fa-solid fa-bezier-curve", disabled: !doc, run: () => this.smooth(1), hint: "Make every point round"},
-        {label: "More settings", icon: "fa-solid fa-list-check", disabled: !doc, hint: "Its Shape tab in Scene particles (draw it over a big preview, start from a shape)",
+        {label: loc("KPE.Guide.Mold.Centre"), icon: "fa-solid fa-crosshairs", disabled: !doc, run: () => this.centre(),
+          hint: loc("KPE.Guide.Mold.CentreHint")},
+        {label: loc("KPE.Guide.Mold.Corners"), icon: "fa-solid fa-draw-polygon", disabled: !doc, run: () => this.smooth(0), hint: loc("KPE.Outline.CornersTip")},
+        {label: loc("KPE.Guide.Mold.Curves"), icon: "fa-solid fa-bezier-curve", disabled: !doc, run: () => this.smooth(1), hint: loc("KPE.Outline.CurvesTip")},
+        {label: loc("KPE.Guide.MoreSettings"), icon: "fa-solid fa-list-check", disabled: !doc, hint: loc("KPE.Guide.Mold.MoreHint"),
           run: () => game.modules.get(MODULE_ID).api.openManager({tokens: [doc.id], tab: "shape"})}
       ],
       options: [snapOption()]
@@ -90,7 +91,7 @@ export class MoldTool {
   /** Make every point of the picked particle's outline sharp (0) or round (1). */
   static smooth(value) {
     const doc = this.target;
-    if ( doc ) return this.#save(doc, setSmooth(this.#outlineOf(doc), value), "Mold");
+    if ( doc ) return this.#save(doc, setSmooth(this.#outlineOf(doc), value), "KPE.Undo.Mold");
   }
 
   /** Snap a point being dragged (not to the particle's own collision walls). */
@@ -302,14 +303,14 @@ export class MoldTool {
     const doc = this.target;
     const hit = doc ? this.#hit(doc, p) : null;
     if ( hit?.kind === "pivot" ) return this.#recentre(doc);
-    if ( hit?.kind === "node" ) return this.#save(doc, toggleCorner(hit.o, hit.index), "MoldCorner");
-    if ( hit?.kind === "edge" ) return this.#save(doc, insertNode(hit.o, hit.near.segment, hit.near.x, hit.near.y), "MoldPoint");
+    if ( hit?.kind === "node" ) return this.#save(doc, toggleCorner(hit.o, hit.index), "KPE.Undo.MoldCorner");
+    if ( hit?.kind === "edge" ) return this.#save(doc, insertNode(hit.o, hit.near.segment, hit.near.x, hit.near.y), "KPE.Undo.MoldPoint");
   }
 
   static #rightClick(_event, p) {
     const doc = this.target;
     const hit = doc ? this.#hit(doc, p) : null;
-    if ( hit?.kind === "node" ) return this.#save(doc, removeNode(hit.o, hit.index), "MoldRemove");
+    if ( hit?.kind === "node" ) return this.#save(doc, removeNode(hit.o, hit.index), "KPE.Undo.MoldRemove");
   }
 
   static #dragStart(_event, p) {
@@ -393,7 +394,7 @@ export class MoldTool {
       this.#settle(doc.id);
       return this.#draw();
     }
-    return this.#save(doc, g.outline, g.mode === "move" ? "MoldMove" : "Mold");
+    return this.#save(doc, g.outline, g.mode === "move" ? "KPE.Undo.MoldMove" : "KPE.Undo.Mold");
   }
 
   static #dragCancel() {
@@ -425,7 +426,7 @@ export class MoldTool {
     if ( !data?.preset ) return;
     const u = pivotUpdate(doc, point, {preset: normalizePreset({...data.preset, outline: this.#outlineOf(doc)}),
       data: this.#pending.get(doc.id)?.square});
-    return this.#save(doc, u.outline, "MoldCentre", u);
+    return this.#save(doc, u.outline, "KPE.Undo.MoldCentre", u);
   }
 
   /** Centre the particle on its shape and fit its square round it. */
@@ -435,7 +436,7 @@ export class MoldTool {
     const u = centreUpdate(doc, {preset: normalizePreset({...data.preset, outline: this.#outlineOf(doc)}),
       data: this.#pending.get(doc.id)?.square});
     if ( !u ) return ui.notifications.info("KPE.Info.Centred", {localize: true});
-    return this.#save(doc, u.outline, "MoldCentre", u);
+    return this.#save(doc, u.outline, "KPE.Undo.MoldCentre", u);
   }
 
   /**
@@ -464,7 +465,7 @@ export class MoldTool {
         const before = snapshot([current], ["texture.src", ...Object.keys(place)]);
         await current.update({...place, "texture.src": src, flags: {[MODULE_ID]: {[FLAG_PARTICLE]: {preset, variant: data.variant ?? 0}}}},
           {[NO_HISTORY]: true, ...PLACE});
-        remember(game.i18n.format(`KPE.Undo.${label}`, {name: current.name}), () => restore(scene, before), scene);
+        remember(loc(label, {name: current.name}), () => restore(scene, before), scene);
       } catch(err) {
         console.error(`${MODULE_ID} | mold`, err);
         ui.notifications.error("KPE.Error.Mold", {localize: true});

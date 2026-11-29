@@ -1,7 +1,7 @@
 // Tests for Kostis's Particle Effects (Foundry, PIXI and the animator are mocked; the hub module is real).
 import {pathToFileURL, fileURLToPath} from "node:url";
 import {dirname} from "node:path";
-import {readFileSync} from "node:fs";
+import {readFileSync, readdirSync} from "node:fs";
 import {createRequire} from "node:module";
 const require = createRequire(import.meta.url);
 // Foundry's own files (Handlebars, PIXI, its stylesheets) come from a local install: set FOUNDRY_APP if it lives elsewhere
@@ -351,6 +351,24 @@ const modules = {
   [MOD]: {id: MOD, active: true, version: "1.0.0"},
   [KAA]: {id: KAA, active: true, version: "1.2.0"}
 };
+/* ---------------- Translations: the real lang/en.json, read like Foundry reads it ---------------- */
+const flattenLang = (o, pre = "", out = {}) => {
+  for ( const [k, v] of Object.entries(o) ) {
+    if ( v && (typeof v === "object") ) flattenLang(v, `${pre}${k}.`, out);
+    else out[`${pre}${k}`] = v;
+  }
+  return out;
+};
+const LANG_JSON = JSON.parse(readFileSync(ROOT + "lang/en.json", "utf8"));
+const LANG = flattenLang(LANG_JSON);
+// Foundry's {{localize}}: format when it is given values, else localize
+Handlebars.registerHelper("localize", (key, options) => {
+  const hash = options?.hash ?? {};
+  return Object.keys(hash).length ? game.i18n.format(key, hash) : game.i18n.localize(key);
+});
+/** Whether a text is the English of a key, whatever fills its {placeholders}. */
+const isText = (text, key) => typeof text === "string"
+  && new RegExp(`^${(LANG[key] ?? key).split(/\{\w+\}/).map(p => p.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join(".*")}$`, "s").test(text);
 let NOW = 1_000_000;
 const socketOut = [];
 globalThis.game = {
@@ -364,7 +382,7 @@ globalThis.game = {
   keybindings: {register: () => {}},
   modules: {get: id => modules[id] ?? null},
   socket: {on: () => {}, emit: (n, m) => socketOut.push(m)},
-  i18n: {localize: k => k, format: (k, d) => `${k} ${JSON.stringify(d)}`},
+  i18n: {localize: k => LANG[k] ?? k, format: (k, d = {}) => (LANG[k] ?? k).replace(/\{(\w+)\}/g, (m, n) => (n in d ? String(d[n]) : m))},
   time: {get serverTime() { return NOW; }},
   activeTool: ""
 };
@@ -377,7 +395,9 @@ globalThis.Actor = {implementation: {create: async data => {
 }}};
 globalThis.Folder = {implementation: {create: async data => { const f = {...data, id: `folder${++idn}`}; game.folders.set(f.id, f); return f; }}};
 const warnings = [];
-globalThis.ui = {notifications: {warn: m => warnings.push(m), info: () => {}, error: m => warnings.push(m)}, controls: {render: () => {}, activate: () => {}}};
+// (Like Foundry's: {localize: true} translates the message, {format} fills it in)
+const noteText = (m, o) => (o?.format ? game.i18n.format(m, o.format) : (o?.localize ? game.i18n.localize(m) : m));
+globalThis.ui = {notifications: {warn: (m, o) => warnings.push(noteText(m, o)), info: () => {}, error: (m, o) => warnings.push(noteText(m, o))}, controls: {render: () => {}, activate: () => {}}};
 globalThis.canvas = {
   ready: true, scene, dimensions: {size: 100, distance: 5},
   app: {renderer, ticker: {add: (fn, ctx) => tickerFns.push({fn, ctx}), remove: fn => { const i = tickerFns.findIndex(t => t.fn === fn); if ( i >= 0 ) tickerFns.splice(i, 1); }}},
@@ -614,7 +634,7 @@ await flush();
 me.targets = new Set();
 warnings.length = 0;
 const refusedCast = await api.cast("Magic missile");
-ok(refusedCast === null && warnings.includes("KPE.Warn.NeedsTarget"), "attacks need a target");
+ok(refusedCast === null && warnings.includes(game.i18n.localize("KPE.Warn.NeedsTarget")), "attacks need a target");
 me.targets = new Set([goblin.object]);
 const tokensBefore = scene.tokens.size;
 const res = await api.cast("Magic missile");
@@ -669,7 +689,7 @@ ok(pt && near(pt.x + 100, 3000, 1e-6) && pt.width === 2, "point effects appear w
 // Animator missing
 modules[KAA].active = false;
 warnings.length = 0;
-ok((await api.cast("Fireball")) === null && warnings.includes("KPE.Warn.NeedsAnimator"), "effects with motion explain that they need the animator");
+ok((await api.cast("Fireball")) === null && warnings.includes(game.i18n.localize("KPE.Warn.NeedsAnimator")), "effects with motion explain that they need the animator");
 modules[KAA].active = true;
 
 /* ---------------- Clear ---------------- */
@@ -1382,7 +1402,7 @@ ok(!scene.tokens.some(t => t.getFlag(MOD, "particle")) && !hero.getFlag(MOD, "au
   ok(ParticleTokens.previewing.includes(sealId) && gfx.ops.filter(o => o[0] === "circle").length === 10, "dragging a point shows the new shape at once");
   await H.dragDrop({}, {x: 1590, y: 1590});
   let mo = normalizePreset(scene.tokens.get(sealId).flags[MOD].particle.preset).outline;
-  ok(mo && Math.abs(mo.nodes[2].x - 0.9) < 1e-6 && Math.abs(mo.nodes[2].y - 0.9) < 1e-6 && kfp.history.peek()?.label.startsWith("KPE.Undo.Mold ")
+  ok(mo && Math.abs(mo.nodes[2].x - 0.9) < 1e-6 && Math.abs(mo.nodes[2].y - 0.9) < 1e-6 && isText(kfp.history.peek()?.label, "KPE.Undo.Mold")
     && !ParticleTokens.previewing.includes(sealId), "letting go saves the shape for everyone (one undo step)");
   ok(String(scene.tokens.get(sealId).texture.src).includes("rune-holy-seal"), "with an image of the new shape");
   // A double-click on an edge adds a point, on a point turns it; a right-click removes it
@@ -1872,7 +1892,7 @@ const kaaApi = () => modules[KAA].api;
   kaaApi().updateAnimation = async (id, fn) => { kaaAnims.set(id, fn(structuredClone(kaaAnims.get(id)))); };
   kfp.history.clear();
   await WallManager.DEFAULT_OPTIONS.actions.pathSmooth.call(wm, {}, {dataset: {smooth: "0"}});
-  ok(smoothed.at(-1)?.join() === `${roomAnim.id},0` && kaaAnims.get(roomAnim.id).smooth === 0 && kfp.history.peek()?.label.startsWith("KPE.Undo.PathCorners"),
+  ok(smoothed.at(-1)?.join() === `${roomAnim.id},0` && kaaAnims.get(roomAnim.id).smooth === 0 && isText(kfp.history.peek()?.label, "KPE.Undo.PathCorners"),
     "Corners makes every point of the path sharp");
   await kfp.history.undo();
   ok(kaaAnims.get(roomAnim.id).smooth === undefined, "and Ctrl+Z puts the path back");
@@ -1899,7 +1919,7 @@ const kaaApi = () => modules[KAA].api;
   const star = made.look.layers.find(l => l.kind === "star");
   ok(made.look.style === "runes" && made.look.palette.join() === look.palette.join() && star?.points === Math.round(look.look.shape) && star.step === 2,
     "in its look: its colours, its glyphs and its star");
-  ok(kfp.history.peek()?.label.startsWith("KPE.Undo.Seal"), "one undo step");
+  ok(isText(kfp.history.peek()?.label, "KPE.Undo.Seal"), "one undo step");
   await kfp.history.undo();
   ok(scene.tokens.has(circleId) && !sceneWalls(scene).some(w => w.id === made.id) && (scene.walls.size === wallsBefore),
     "Ctrl+Z brings the rune circle back and takes its walls away");
@@ -2173,7 +2193,7 @@ const kaaApi = () => modules[KAA].api;
   const moved = scene.tokens.get(ffId);
   ok((Math.abs((moved.x + (moved.width * 50)) - 3050) < 1e-6) && (Math.abs((moved.y + (moved.height * 50)) - 2960) < 1e-6)
     && spread(before, onMap(moved, {}, moved.flags[MOD].particle.preset.outline)) < 0.5, "dragging the cross moves the centre by as much; the shape stays");
-  ok(kfp.history.peek()?.label.startsWith("KPE.Undo.MoldCentre"), "one undo step");
+  ok(isText(kfp.history.peek()?.label, "KPE.Undo.MoldCentre"), "one undo step");
   await kfp.history.undo();
   ok((scene.tokens.get(ffId).x === ff.x) && (Math.abs((ff.x + (ff.width * 50)) - 3000) < 1e-6), "Ctrl+Z puts the centre back");
   // Double-click the cross: centred on its shape
@@ -2204,7 +2224,7 @@ const kaaApi = () => modules[KAA].api;
     && (await tabHtml("token")).html.includes('name="token.size"') && /data-action="colDraw"/.test((await tabHtml("collision")).html),
     "Shape has the centre, Control the side, Token the size, Collision its lines");
   await ParticleManager.DEFAULT_OPTIONS.actions.moldCentre.call(man);
-  ok(Math.abs((scene.tokens.get(ffId).y + (scene.tokens.get(ffId).height * 50)) - (3000 - 36)) < 0.5 && kfp.history.peek()?.label.startsWith("KPE.Undo.Centre"),
+  ok(Math.abs((scene.tokens.get(ffId).y + (scene.tokens.get(ffId).height * 50)) - (3000 - 36)) < 0.5 && isText(kfp.history.peek()?.label, "KPE.Undo.Centre"),
     "the manager's Centre does the same (one undo step)");
   await kfp.history.undo();
 
@@ -2240,7 +2260,7 @@ const kaaApi = () => modules[KAA].api;
   await setToken({seen: "view"});
   ParticleDisplay.refresh(t);
   ok(!ParticleDisplay.overlayOf(t) && t.mesh.renderable && sprite.destroyed, "and back to normal");
-  ok(kfp.history.peek()?.label.startsWith("KPE.Undo.EditToken"), "each change is an undo step");
+  ok(isText(kfp.history.peek()?.label, "KPE.Undo.EditToken"), "each change is an undo step");
 
   // Foundry's checks, patched: seen always, seen when any part is in view, obstacles move freely
   class FakeToken {
@@ -2323,7 +2343,7 @@ const kaaApi = () => modules[KAA].api;
   const onRing = c => mine().every(w => [[w.c[0], w.c[1]], [w.c[2], w.c[3]]].every(([x, y]) => Math.abs(Math.hypot(x - c.x, y - c.y) - R) < 4));
   const ringWalls = mine().length;
   ok(ringWalls >= 8 && mine().every(w => (w.move === 20) && (w.sight === 0)) && onRing(centre(scene.tokens.get(ffId)))
-    && kfp.history.peek()?.label.startsWith("KPE.Undo.Collision"), `"Round its body" draws a ring of ${ringWalls} walls round its edge, stopping movement (one undo step)`);
+    && isText(kfp.history.peek()?.label, "KPE.Undo.Collision"), `"Round its body" draws a ring of ${ringWalls} walls round its edge, stopping movement (one undo step)`);
   ok(FakeToken.prototype.constrainMovementPath.call({document: scene.tokens.get(ffId)}, [], {}).ignoreWalls === true, "it moves through its own walls");
   const ringIds = mine().map(w => w.id).join();
   await scene.updateEmbeddedDocuments("Token", [{_id: ffId, x: scene.tokens.get(ffId).x + 200}]);
@@ -2478,7 +2498,7 @@ const kaaApi = () => modules[KAA].api;
   ok(EffectWalls.windowOf(fx.id)?.closed, "it shows on the map");
   ok(fx.look.pulse > 0 && lineUniforms({...fx.look, widthPx: 40}, null, geo.track, 0).uPulse === fx.look.pulse && /uniform float uPulse;/.test(LINE_FRAGMENT)
     && normalizeLook({}).pulse === 0, "wall looks can pulse (none by default)");
-  ok(kfp.history.peek()?.label.startsWith("KPE.Undo.ApplyWall"), "one undo step");
+  ok(isText(kfp.history.peek()?.label, "KPE.Undo.ApplyWall"), "one undo step");
   await kfp.history.undo();
   ok(!sceneWalls(scene).some(w => w.id === fx.id) && room.every(w => !w.getFlag(MOD, "wallEffect")), "Ctrl+Z takes it off again");
   // Off some walls; removing it keeps the walls (or not)
@@ -2569,7 +2589,7 @@ const kaaApi = () => modules[KAA].api;
   await h.doubleClick({}, at(0.5, -0.5));
   let c = collisionOf(doc);
   ok(c?.lines.length === 1 && !c.lines[0].closed && c.lines[0].points.length === 2 && Math.abs(c.lines[0].points[0].x + 0.5) < 1e-6
-    && kfp.history.peek()?.label.startsWith("KPE.Undo.Collision"), "click, click, double-click: a line drawn on the particle (one undo step)");
+    && isText(kfp.history.peek()?.label, "KPE.Undo.Collision"), "click, click, double-click: a line drawn on the particle (one undo step)");
   await settle();
   ok(mine().length === 1 && mine()[0].c.join() === "3963,3963,4038,3963", "and a wall along it");
   h.dragStart({}, at(0, -0.5));
@@ -2972,6 +2992,96 @@ if ( process.env.KPE_PREVIEW ) {
   const kept = LiveTextures.size;
   Hooks.callAll("tearDownPrimaryCanvasGroup", canvas.primary, {});
   ok((kept > 0) && (LiveTextures.size === 0), "the shared textures go once the map's tokens are torn down (not while they may still be drawn)");
+}
+
+/* ---------------- Translations ---------------- */
+{
+  const read = dir => readdirSync(ROOT + dir).map(f => ({f: `${dir}/${f}`, text: readFileSync(`${ROOT}${dir}/${f}`, "utf8")}));
+  const templates = read("templates").filter(x => x.f.endsWith(".hbs"));
+  const scripts = read("scripts").filter(x => x.f.endsWith(".js"));
+  // Every key the module uses, written out in full ("KPE.Info.Saved"): {{localize "…"}} in templates, string literals in scripts
+  const used = new Map();
+  const use = (key, f) => used.set(key, used.get(key) ?? f);
+  for ( const {f, text} of templates ) for ( const m of text.matchAll(/\{\{\{?localize\s+"(KPE\.[\w.]+)"/g) ) use(m[1], f);
+  for ( const {f, text} of scripts ) for ( const m of text.matchAll(/["'`](KPE\.[A-Za-z0-9_.]+)["'`]/g) ) use(m[1], f);
+  // (The module's settings, keybindings and permissions are keys too: Foundry and the hub translate them)
+  const missing = [...used].filter(([k]) => typeof LANG[k] !== "string").map(([k, f]) => `${k} (${f})`);
+  ok(used.size > 500 && !missing.length, `every key used in templates and scripts is in lang/en.json (${used.size} keys)${missing.length ? `: missing ${missing.join(", ")}` : ""}`);
+  const built = scripts.flatMap(({f, text}) => [...text.matchAll(/["'`]KPE\.[\w.]*\$\{|["'`]KPE\.[\w.]*["'`]\s*\+/g)].map(m => `${f}: ${m[0]}`));
+  ok(!built.length, `no key is pieced together in code, so the check above sees them all${built.length ? `: ${built.join(", ")}` : ""}`);
+
+  // No English left in the templates outside {{localize}}: text between tags, and the attributes people read
+  const SYMBOLS = /^[\s\d·•…★●⚔×%°+\-–—/:;,.()[\]|&;#]*$/;
+  const leftovers = [];
+  for ( const {f, text} of templates ) {
+    const bare = text.replace(/\{\{!--[\s\S]*?--\}\}/g, "").replace(/\{\{\{[\s\S]*?\}\}\}/g, "").replace(/\{\{[\s\S]*?\}\}/g, "")
+      .replace(/<(script|style)[\s\S]*?<\/\1>/g, "");
+    for ( const m of bare.matchAll(/\s(?:data-tooltip|title|placeholder|aria-label|label|alt)="([^"]*)"/g) ) {
+      if ( !SYMBOLS.test(m[1].replace(/&\w+;/g, "")) ) leftovers.push(`${f}: ${m[0].trim()}`);
+    }
+    for ( const m of bare.replace(/<[^>]*>/g, "\n").matchAll(/[^\n]+/g) ) {
+      const t = m[0].replace(/&\w+;/g, "").trim();
+      if ( t && !SYMBOLS.test(t) ) leftovers.push(`${f}: ${t}`);
+    }
+  }
+  ok(!leftovers.length, `the templates have no hard-coded English left${leftovers.length ? `: ${leftovers.slice(0, 12).join(" | ")}` : ""}`);
+
+  // en.json: valid, no key written twice in one group (JSON.parse would quietly keep the last), no key nobody uses
+  const raw = readFileSync(ROOT + "lang/en.json", "utf8");
+  let valid = true;
+  try {
+    JSON.parse(raw);
+  } catch(err) {
+    valid = false;
+  }
+  const twice = [];
+  {
+    const stack = [];
+    const path = [];
+    let i = 0;
+    let lastKey = null;
+    while ( i < raw.length ) {
+      const c = raw[i];
+      if ( c === "\"" ) {
+        let j = i + 1;
+        while ( raw[j] !== "\"" ) j += (raw[j] === "\\") ? 2 : 1;
+        const str = JSON.parse(raw.slice(i, j + 1));
+        let k = j + 1;
+        while ( /\s/.test(raw[k]) ) k++;
+        if ( raw[k] === ":" ) {
+          if ( stack.at(-1).has(str) ) twice.push([...path, str].join("."));
+          stack.at(-1).add(str);
+          lastKey = str;
+        }
+        i = j + 1;
+        continue;
+      }
+      if ( c === "{" ) {
+        if ( stack.length ) path.push(lastKey);
+        stack.push(new Set());
+      }
+      else if ( c === "}" ) {
+        stack.pop();
+        path.pop();
+      }
+      i++;
+    }
+  }
+  const unused = Object.keys(LANG).filter(k => !used.has(k));
+  const texts = Object.values(LANG);
+  ok(valid && !twice.length && !unused.length && texts.every(t => typeof t === "string" && t.trim()),
+    `lang/en.json is valid, has no key twice and no unused key (${texts.length} texts)${twice.length ? `; twice: ${twice.join(", ")}` : ""}${unused.length ? `; unused: ${unused.join(", ")}` : ""}`);
+
+  // The rendered texts are the English: the label tables translate when read, the windows' titles are keys Foundry translates
+  const {CATEGORIES, LOOK_FIELDS} = await imp("presets.js");
+  const {KINDS} = await imp("shader.js");
+  ok(CATEGORIES.orbs.label === "Orbs" && LOOK_FIELDS.pulseRate.label === "Pulse rate (Hz)" && KINDS.spark.label === "Spark / star"
+    && Object.values(CATEGORIES).every(c => !c.label.startsWith("KPE.")), "the label tables show their English (read from lang/en.json when shown)");
+  const saved = LANG["KPE.Category.Orbs"];
+  LANG["KPE.Category.Orbs"] = "Kugeln";
+  const translated = CATEGORIES.orbs.label;
+  LANG["KPE.Category.Orbs"] = saved;
+  ok(translated === "Kugeln", "a translation shows in the label tables without reloading them");
 }
 
 console.log(fails ? `\n${fails} FAILURE(S)` : "\nALL PASSED");

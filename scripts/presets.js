@@ -2,22 +2,28 @@
 // token (size, rotation, light). Built-ins below; users save their own in the world library.
 
 import {KINDS} from "./shader.js";
+import {localized} from "./i18n.js";
 import {normalizeOutline} from "./outline.js";
 import {normalizeCollision} from "./collision.js";
 
 /** The light animations a particle's light can have. */
 export const LIGHT_ANIMATIONS = ["none", "pulse", "torch", "flame", "wave", "fog", "energy"];
 
-export const CATEGORIES = {
-  orbs: {label: "Orbs", icon: "fa-solid fa-circle"},
-  sparks: {label: "Sparks & motes", icon: "fa-solid fa-star"},
-  flames: {label: "Flames & wisps", icon: "fa-solid fa-fire"},
-  crystals: {label: "Crystals", icon: "fa-solid fa-gem"},
-  runes: {label: "Runes & portals", icon: "fa-solid fa-dharmachakra"},
-  shields: {label: "Shields", icon: "fa-solid fa-shield-halved"},
-  auras: {label: "Auras", icon: "fa-solid fa-sun"},
-  mine: {label: "My particles", icon: "fa-solid fa-bookmark"}
-};
+/** What each light animation is called in the lists. */
+export const LIGHT_ANIMATION_LABELS = localized({none: "KPE.Look.LightAnimation.None", pulse: "KPE.Look.LightAnimation.Pulse",
+  torch: "KPE.Look.LightAnimation.Torch", flame: "KPE.Look.LightAnimation.Flame", wave: "KPE.Look.LightAnimation.Wave",
+  fog: "KPE.Look.LightAnimation.Fog", energy: "KPE.Look.LightAnimation.Energy"});
+
+export const CATEGORIES = localized({
+  orbs: {label: "KPE.Category.Orbs", icon: "fa-solid fa-circle"},
+  sparks: {label: "KPE.Category.Sparks", icon: "fa-solid fa-star"},
+  flames: {label: "KPE.Category.Flames", icon: "fa-solid fa-fire"},
+  crystals: {label: "KPE.Category.Crystals", icon: "fa-solid fa-gem"},
+  runes: {label: "KPE.Category.Runes", icon: "fa-solid fa-dharmachakra"},
+  shields: {label: "KPE.Category.Shields", icon: "fa-solid fa-shield-halved"},
+  auras: {label: "KPE.Category.Auras", icon: "fa-solid fa-sun"},
+  mine: {label: "KPE.Category.MyParticles", icon: "fa-solid fa-bookmark"}
+});
 
 /** Sensible starting look per kind. */
 export const KIND_DEFAULTS = {
@@ -42,29 +48,29 @@ export const KIND_DEFAULTS = {
 };
 
 /** Ranges for the editor sliders (and for clamping). */
-export const LOOK_FIELDS = {
-  size: {label: "Body size", min: 0.1, max: 0.95, step: 0.01},
-  scale: {label: "Pattern scale", min: 0.3, max: 8, step: 0.05},
-  detail: {label: "Detail", min: 1, max: 6, step: 1},
-  warp: {label: "Swirl distortion", min: 0, max: 3, step: 0.05},
-  veins: {label: "Veins / cells", min: 0, max: 1, step: 0.01},
-  swirl: {label: "Flow speed", min: 0, max: 3, step: 0.01},
-  spin: {label: "Spin speed", min: -6, max: 6, step: 0.05},
-  pulse: {label: "Pulse", min: 0, max: 1, step: 0.01},
-  pulseRate: {label: "Pulse rate (Hz)", min: 0, max: 6, step: 0.05},
-  glow: {label: "Glow", min: 0, max: 1, step: 0.01},
-  core: {label: "Core light", min: 0, max: 1.5, step: 0.01},
-  rim: {label: "Rim light", min: 0, max: 1.5, step: 0.01},
-  sparkle: {label: "Sparkle", min: 0, max: 1, step: 0.01},
-  shape: {label: "Points / sides", min: 1, max: 12, step: 1},
-  alpha: {label: "Opacity", min: 0.05, max: 1, step: 0.01}
-};
+export const LOOK_FIELDS = localized({
+  size: {label: "KPE.Look.Size", min: 0.1, max: 0.95, step: 0.01},
+  scale: {label: "KPE.Look.Scale", min: 0.3, max: 8, step: 0.05},
+  detail: {label: "KPE.Look.Detail", min: 1, max: 6, step: 1},
+  warp: {label: "KPE.Look.Warp", min: 0, max: 3, step: 0.05},
+  veins: {label: "KPE.Look.Veins", min: 0, max: 1, step: 0.01},
+  swirl: {label: "KPE.Look.Swirl", min: 0, max: 3, step: 0.01},
+  spin: {label: "KPE.Look.Spin", min: -6, max: 6, step: 0.05},
+  pulse: {label: "KPE.Look.Pulse", min: 0, max: 1, step: 0.01},
+  pulseRate: {label: "KPE.Look.PulseRate", min: 0, max: 6, step: 0.05},
+  glow: {label: "KPE.Look.Glow", min: 0, max: 1, step: 0.01},
+  core: {label: "KPE.Look.Core", min: 0, max: 1.5, step: 0.01},
+  rim: {label: "KPE.Look.Rim", min: 0, max: 1.5, step: 0.01},
+  sparkle: {label: "KPE.Look.Sparkle", min: 0, max: 1, step: 0.01},
+  shape: {label: "KPE.Look.Shape", min: 1, max: 12, step: 1},
+  alpha: {label: "KPE.Look.Alpha", min: 0.05, max: 1, step: 0.01}
+});
 
 /** Where a particle is drawn: behind the other tokens (the default) or in front of them. */
-export const TOKEN_LAYERS = {below: "Behind tokens", above: "In front of tokens"};
+export const TOKEN_LAYERS = localized({below: "KPE.Layer.Below", above: "KPE.Layer.Above"});
 
 /** When players see a particle: whenever any part of it is in view, or always (through walls and the fog). */
-export const TOKEN_SEEN = {view: "When any part of it is in view", always: "Always, even through walls and fog"};
+export const TOKEN_SEEN = localized({view: "KPE.Seen.View", always: "KPE.Seen.Always"});
 
 /** Token defaults per kind: size in grid squares, whether the art turns with the token, and light. */
 const TOKEN_DEFAULTS = {
@@ -226,3 +232,13 @@ function normalizePresetBuiltin(p) {
 }
 
 export const PALETTE_PRESETS = P;
+
+/** What each palette is called (its tooltip). */
+export const PALETTE_LABELS = localized({
+  arcane: "KPE.Look.Palette.Arcane", fire: "KPE.Look.Palette.Fire", frost: "KPE.Look.Palette.Frost",
+  void: "KPE.Look.Palette.Void", nature: "KPE.Look.Palette.Nature", electric: "KPE.Look.Palette.Electric",
+  holy: "KPE.Look.Palette.Holy", poison: "KPE.Look.Palette.Poison", water: "KPE.Look.Palette.Water",
+  blood: "KPE.Look.Palette.Blood", shadow: "KPE.Look.Palette.Shadow", sun: "KPE.Look.Palette.Sun",
+  ember: "KPE.Look.Palette.Ember", toxic: "KPE.Look.Palette.Toxic", rose: "KPE.Look.Palette.Rose",
+  gold: "KPE.Look.Palette.Gold", ghost: "KPE.Look.Palette.Ghost", moon: "KPE.Look.Palette.Moon"
+});

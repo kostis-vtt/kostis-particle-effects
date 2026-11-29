@@ -2,10 +2,12 @@
 // them, burst on impact and clean up after themselves.
 
 import {EFFECT_OWNERS} from "./ownership.js";
+import {loc, localized} from "./i18n.js";
 
-export const SPAWN_AT = {caster: "At the caster", target: "At each target", point: "Where I click"};
-export const ANCHORS = {target: "Circle the first target", caster: "Circle the caster"};
-export const LIFETIMES = {animation: "Until its animation ends", timed: "For a number of seconds", forever: "Until removed"};
+export const SPAWN_AT = localized({caster: "KPE.Effect.SpawnAt.Caster", target: "KPE.Effect.SpawnAt.Target", point: "KPE.Effect.SpawnAt.Point"});
+export const ANCHORS = localized({target: "KPE.Effect.Anchor.Target", caster: "KPE.Effect.Anchor.Caster"});
+export const LIFETIMES = localized({animation: "KPE.Effect.Lifetime.Animation", timed: "KPE.Effect.Lifetime.Timed",
+  forever: "KPE.Effect.Lifetime.Forever"});
 
 const num = (v, d) => (Number.isFinite(Number(v)) ? Number(v) : d);
 const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
@@ -15,7 +17,7 @@ const idOrNull = v => (typeof v === "string" && v ? v : null);
 export function normalizeEffect(e={}) {
   return {
     id: idOrNull(e.id),
-    name: String(e.name ?? "Effect"),
+    name: String(e.name ?? loc("KPE.Effect.DefaultName")),
     description: String(e.description ?? ""),
     category: typeof e.category === "string" ? e.category : "mine",
     builtin: !!e.builtin,

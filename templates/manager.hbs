@@ -3,7 +3,7 @@
   <header class="kpm-top">
     <div class="kpe-search">
       <i class="fa-solid fa-magnifying-glass" inert></i>
-      <input type="search" name="search" value="{{search}}" placeholder="Search particles…" autocomplete="off" spellcheck="false">
+      <input type="search" name="search" value="{{search}}" placeholder="{{localize "KPE.Manager.Search"}}" autocomplete="off" spellcheck="false">
     </div>
     <nav class="kpm-filters">
       {{#each filters}}
@@ -13,36 +13,36 @@
       {{/each}}
     </nav>
     <div class="kpm-top-actions">
-      <button type="button" class="kfp-btn kfp-small" data-action="undo" {{#unless undo}}disabled{{/unless}} data-tooltip="{{#if undo}}Undo: {{undo}} (Ctrl+Z){{else}}Nothing to undo{{/if}}"><i class="fa-solid fa-rotate-left" inert></i> Undo</button>
+      <button type="button" class="kfp-btn kfp-small" data-action="undo" {{#unless undo}}disabled{{/unless}} data-tooltip="{{#if undo}}{{localize "KPE.Manager.UndoTip" step=undo}}{{else}}{{localize "KPE.Common.NothingToUndo"}}{{/if}}"><i class="fa-solid fa-rotate-left" inert></i> {{localize "KPE.Common.Undo"}}</button>
       {{#if isGM}}
-      <button type="button" class="kfp-btn kfp-small" data-action="placeNew" data-tooltip="Place new particles on the map"><i class="fa-solid fa-plus" inert></i> Place</button>
+      <button type="button" class="kfp-btn kfp-small" data-action="placeNew" data-tooltip="{{localize "KPE.Manager.PlaceNewTip"}}"><i class="fa-solid fa-plus" inert></i> {{localize "KPE.Manager.Place"}}</button>
       {{/if}}
       {{#if isGM}}
-      <button type="button" class="kfp-btn kfp-small kfp-danger" data-action="clearScene" data-tooltip="Remove every particle, aura and emitter from this scene"><i class="fa-solid fa-broom" inert></i></button>
+      <button type="button" class="kfp-btn kfp-small kfp-danger" data-action="clearScene" data-tooltip="{{localize "KPE.Manager.ClearSceneTip"}}"><i class="fa-solid fa-broom" inert></i></button>
       {{/if}}
     </div>
   </header>
 
   {{#unless scene}}
-  <p class="kfp-hint kpm-pad">Open a scene first.</p>
+  <p class="kfp-hint kpm-pad">{{localize "KPE.Manager.NoScene"}}</p>
   {{else}}
   <div class="kpm-body">
     <section class="kpm-listwrap">
       <div class="kpm-listhead">
-        <span class="kfp-muted">{{total}} on this scene{{#if sceneEmitters}} · {{sceneEmitters}} fixed emitter{{#unless (eq sceneEmitters 1)}}s{{/unless}}{{/if}}</span>
-        <button type="button" class="kfp-btn kfp-small" data-action="selectAll" data-tooltip="Select everything listed">All</button>
-        <button type="button" class="kfp-btn kfp-small" data-action="selectNone">None</button>
+        <span class="kfp-muted">{{localize "KPE.Manager.OnScene" count=total}}{{#if sceneEmitters}} · {{#if (eq sceneEmitters 1)}}{{localize "KPE.Manager.FixedEmitter" count=sceneEmitters}}{{else}}{{localize "KPE.Manager.FixedEmitters" count=sceneEmitters}}{{/if}}{{/if}}</span>
+        <button type="button" class="kfp-btn kfp-small" data-action="selectAll" data-tooltip="{{localize "KPE.Manager.SelectAllTip"}}">{{localize "KPE.Manager.All"}}</button>
+        <button type="button" class="kfp-btn kfp-small" data-action="selectNone">{{localize "KPE.Manager.None"}}</button>
       </div>
-      <label class="kpm-sync kfp-muted"><input type="checkbox" name="syncCanvas" {{#if syncCanvas}}checked{{/if}}> Select on the map too</label>
+      <label class="kpm-sync kfp-muted"><input type="checkbox" name="syncCanvas" {{#if syncCanvas}}checked{{/if}}> {{localize "KPE.Manager.SyncCanvas"}}</label>
       <div class="kpm-list">
         {{#each rows}}
         <button type="button" class="kpm-row {{#if selected}}active{{/if}}" data-action="pickRow" data-token="{{id}}" data-search="{{search}}" {{#if hidden2}}hidden{{/if}}
-          data-tooltip="Click to select it alone · its box (or Ctrl/Shift-click) adds it to the selection">
-          <span class="kpm-row-check" data-action="toggleRow" data-tooltip="Add it to the selection, or take it out"><i class="fa-regular {{#if selected}}fa-square-check{{else}}fa-square{{/if}}" inert></i></span>
+          data-tooltip="{{localize "KPE.Manager.RowTip"}}">
+          <span class="kpm-row-check" data-action="toggleRow" data-tooltip="{{localize "KPE.Manager.RowCheckTip"}}"><i class="fa-regular {{#if selected}}fa-square-check{{else}}fa-square{{/if}}" inert></i></span>
           <span class="kpm-thumb">{{#if thumb}}<img src="{{thumb}}" alt="">{{/if}}</span>
           <span class="kpm-row-main">
             <strong>{{name}}</strong>
-            <span class="kfp-muted">{{kind}} · {{size}} sq{{#if life}} · <i class="fa-solid fa-hourglass-half" inert></i> {{life}}{{/if}}</span>
+            <span class="kfp-muted">{{kind}} · {{localize "KPE.Manager.SizeSq" size=size}}{{#if life}} · <i class="fa-solid fa-hourglass-half" inert></i> {{life}}{{/if}}</span>
           </span>
           <span class="kpm-icons">
             {{#if moving}}<i class="fa-solid {{#if paused}}fa-pause{{else}}fa-route{{/if}}" data-tooltip="{{anim}}" inert></i>{{/if}}
@@ -54,7 +54,7 @@
         {{else}}
         <div class="kpe-empty kfp-muted">
           <i class="fa-solid fa-circle-nodes" inert></i>
-          <p>No particles here yet. Place some from the studio or with the Place tool.</p>
+          <p>{{localize "KPE.Manager.Empty"}}</p>
         </div>
         {{/each}}
       </div>
@@ -65,14 +65,14 @@
       <div class="kpm-editor-head">
         {{#unless bigStage}}<div class="kpe-preview kpm-preview" data-preview></div>{{/unless}}
         <div class="kpm-title">
-          <strong>{{#if many}}{{count}} selected{{else}}{{primary.name}}{{/if}}</strong>
-          <span class="kfp-muted">{{#if many}}Changes apply to all of them{{else}}{{#if look}}{{look.draft.name}}{{/if}}{{/if}}</span>
+          <strong>{{#if many}}{{localize "KPE.Manager.Selected" count=count}}{{else}}{{primary.name}}{{/if}}</strong>
+          <span class="kfp-muted">{{#if many}}{{localize "KPE.Manager.AppliesToAll"}}{{else}}{{#if look}}{{look.draft.name}}{{/if}}{{/if}}</span>
           <div class="kpm-sel-actions">
-            <button type="button" class="kfp-icon-btn" data-action="controlSelected" data-tooltip="Select on the map"><i class="fa-solid fa-hand-pointer" inert></i></button>
-            <button type="button" class="kfp-icon-btn" data-action="panTo" data-tooltip="Show on the map"><i class="fa-solid fa-crosshairs" inert></i></button>
-            {{#if isGM}}<button type="button" class="kfp-icon-btn" data-action="duplicate" data-tooltip="Duplicate"><i class="fa-solid fa-clone" inert></i></button>{{/if}}
-            <button type="button" class="kfp-icon-btn" data-action="toggleHidden" data-tooltip="Hide / show"><i class="fa-solid fa-eye-slash" inert></i></button>
-            <button type="button" class="kfp-icon-btn kfp-danger" data-action="deleteSelected" data-tooltip="Delete (Ctrl+Z brings it back)"><i class="fa-solid fa-trash" inert></i></button>
+            <button type="button" class="kfp-icon-btn" data-action="controlSelected" data-tooltip="{{localize "KPE.Manager.SelectOnMap"}}"><i class="fa-solid fa-hand-pointer" inert></i></button>
+            <button type="button" class="kfp-icon-btn" data-action="panTo" data-tooltip="{{localize "KPE.Manager.ShowOnMap"}}"><i class="fa-solid fa-crosshairs" inert></i></button>
+            {{#if isGM}}<button type="button" class="kfp-icon-btn" data-action="duplicate" data-tooltip="{{localize "KPE.Manager.Duplicate"}}"><i class="fa-solid fa-clone" inert></i></button>{{/if}}
+            <button type="button" class="kfp-icon-btn" data-action="toggleHidden" data-tooltip="{{localize "KPE.Manager.HideShow"}}"><i class="fa-solid fa-eye-slash" inert></i></button>
+            <button type="button" class="kfp-icon-btn kfp-danger" data-action="deleteSelected" data-tooltip="{{localize "KPE.Manager.DeleteTip"}}"><i class="fa-solid fa-trash" inert></i></button>
           </div>
         </div>
       </div>
@@ -86,33 +86,33 @@
         {{#if (or (eq tab "look") (eq tab "shape"))}}
         {{#if look}}
         <div class="kpm-apply {{#if look.dirty}}kpm-dirty{{/if}}">
-          <button type="button" class="kfp-btn kfp-primary" data-action="applyLook" {{#unless look.dirty}}disabled{{/unless}} data-tooltip="Make this look permanent on {{look.particles}} particle(s), for everyone"><i class="fa-solid fa-check" inert></i> Apply</button>
-          <button type="button" class="kfp-btn" data-action="revertLook" {{#unless look.dirty}}disabled{{/unless}} data-tooltip="Forget these changes"><i class="fa-solid fa-xmark" inert></i> Revert</button>
-          {{#if isGM}}<button type="button" class="kfp-btn" data-action="saveLook" data-tooltip="Save this look to your particle library"><i class="fa-solid fa-bookmark" inert></i></button>{{/if}}
-          <label class="kpe-check"><input type="checkbox" name="livePreview" {{#if liveDot}}checked{{/if}}> live on the map</label>
+          <button type="button" class="kfp-btn kfp-primary" data-action="applyLook" {{#unless look.dirty}}disabled{{/unless}} data-tooltip="{{localize "KPE.Manager.Look.ApplyTip" count=look.particles}}"><i class="fa-solid fa-check" inert></i> {{localize "KPE.Manager.Look.Apply"}}</button>
+          <button type="button" class="kfp-btn" data-action="revertLook" {{#unless look.dirty}}disabled{{/unless}} data-tooltip="{{localize "KPE.Manager.Look.RevertTip"}}"><i class="fa-solid fa-xmark" inert></i> {{localize "KPE.Manager.Look.Revert"}}</button>
+          {{#if isGM}}<button type="button" class="kfp-btn" data-action="saveLook" data-tooltip="{{localize "KPE.Manager.Look.SaveTip"}}"><i class="fa-solid fa-bookmark" inert></i></button>{{/if}}
+          <label class="kpe-check"><input type="checkbox" name="livePreview" {{#if liveDot}}checked{{/if}}> {{localize "KPE.Manager.Look.Live"}}</label>
         </div>
         {{/if}}
         {{/if}}
 
         {{#if (eq tab "look")}}
         {{#if look}}
-        <div class="kfp-field"><label>Start from</label>
+        <div class="kfp-field"><label>{{localize "KPE.Manager.Look.StartFrom"}}</label>
           <div class="kpm-inline">
             <select name="lookPreset">{{#each look.presets}}<option value="{{value}}">{{label}}</option>{{/each}}</select>
-            <button type="button" class="kfp-btn kfp-small" data-action="loadPreset">Use</button>
+            <button type="button" class="kfp-btn kfp-small" data-action="loadPreset">{{localize "KPE.Manager.Look.Use"}}</button>
           </div>
         </div>
-        <div class="kfp-field"><label>Kind</label>
+        <div class="kfp-field"><label>{{localize "KPE.Manager.Look.Kind"}}</label>
           <select name="kind">{{#each look.kinds}}<option value="{{value}}" {{#if selected}}selected{{/if}}>{{label}}</option>{{/each}}</select>
         </div>
-        <div class="kfp-field"><label>Colours</label>
+        <div class="kfp-field"><label>{{localize "KPE.Manager.Look.Colours"}}</label>
           <div class="kpe-colors">
             {{#each look.palette}}<input type="color" name="palette.{{i}}" value="{{value}}">{{/each}}
-            <button type="button" class="kfp-icon-btn" data-action="randomSeed" data-tooltip="New random pattern"><i class="fa-solid fa-dice" inert></i></button>
+            <button type="button" class="kfp-icon-btn" data-action="randomSeed" data-tooltip="{{localize "KPE.Manager.Look.RandomSeed"}}"><i class="fa-solid fa-dice" inert></i></button>
           </div>
         </div>
         <div class="kpe-palettes">
-          {{#each look.palettes}}<button type="button" class="kpe-palette" data-action="usePalette" data-palette="{{key}}" data-tooltip="{{key}}" style="background: {{gradient}}" aria-label="{{key}}"></button>{{/each}}
+          {{#each look.palettes}}<button type="button" class="kpe-palette" data-action="usePalette" data-palette="{{key}}" data-tooltip="{{label}}" style="background: {{gradient}}" aria-label="{{label}}"></button>{{/each}}
         </div>
         {{#each look.groups}}
         <h4 class="kfp-subhead">{{label}}</h4>
@@ -122,7 +122,7 @@
         </div>
         {{/each}}
         {{/each}}
-        <div class="kfp-field"><label>Light colour</label><label class="kpe-check"><input type="checkbox" name="lightFollows" checked> follows the look's colours when applied</label></div>
+        <div class="kfp-field"><label>{{localize "KPE.Manager.Look.LightColour"}}</label><label class="kpe-check"><input type="checkbox" name="lightFollows" checked> {{localize "KPE.Manager.Look.LightFollows"}}</label></div>
         {{/if}}
         {{/if}}
 
@@ -130,158 +130,158 @@
         {{#if look}}
         <div class="kpm-stage"><div class="kpe-preview kpm-preview kpm-big" data-preview></div></div>
         {{> "modules/kostis-particle-effects/templates/outline-tools.hbs" o=look.outline}}
-        <h4 class="kfp-subhead">Centre</h4>
-        <p class="kfp-hint">The cross is the token's centre: where it stands, what it turns round, where the animator moves it from. With the Mold tool <i class="fa-solid fa-hand" inert></i> (Kostis's Flying Paths controls) drag the cross anywhere on the map, or shape the outline right where the particle stands.</p>
-        <div class="kpe-mold"><button type="button" class="kfp-btn kfp-small" data-action="moldCentre" data-tooltip="Put the token's centre in the middle of its shape and fit the token round it (the shape stays where it is)"><i class="fa-solid fa-crosshairs" inert></i> Centre on its shape</button>
-          <button type="button" class="kfp-btn kfp-small" data-action="moldOnMap" data-tooltip="Shape it right where it stands, with the Mold tool (this window steps out of the way and comes back when you press Done)"><i class="fa-solid fa-hand" inert></i> Mold on the map</button></div>
+        <h4 class="kfp-subhead">{{localize "KPE.Manager.Shape.Centre"}}</h4>
+        <p class="kfp-hint">{{{localize "KPE.Manager.Shape.CentreHint"}}}</p>
+        <div class="kpe-mold"><button type="button" class="kfp-btn kfp-small" data-action="moldCentre" data-tooltip="{{localize "KPE.Manager.Shape.CentreTip"}}"><i class="fa-solid fa-crosshairs" inert></i> {{localize "KPE.Manager.Shape.CentreOn"}}</button>
+          <button type="button" class="kfp-btn kfp-small" data-action="moldOnMap" data-tooltip="{{localize "KPE.Manager.Shape.MoldOnMapTip"}}"><i class="fa-solid fa-hand" inert></i> {{localize "KPE.Manager.Shape.MoldOnMap"}}</button></div>
         {{#if look.canSeal}}
-        <h4 class="kfp-subhead">Bigger than a token</h4>
-        <p class="kfp-hint">A rune circle can become a seal: the same glyphs, rings and star on Foundry walls you drag over a whole room (its outline too).</p>
-        <div class="kpe-mold"><button type="button" class="kfp-btn kfp-small" data-action="makeSeal" data-tooltip="Replace this particle with a seal on the same spot, on walls (Ctrl+Z brings the particle back)"><i class="fa-solid fa-dharmachakra" inert></i> Make it a seal</button></div>
+        <h4 class="kfp-subhead">{{localize "KPE.Manager.Shape.Bigger"}}</h4>
+        <p class="kfp-hint">{{localize "KPE.Manager.Shape.SealHint"}}</p>
+        <div class="kpe-mold"><button type="button" class="kfp-btn kfp-small" data-action="makeSeal" data-tooltip="{{localize "KPE.Manager.Shape.SealTip"}}"><i class="fa-solid fa-dharmachakra" inert></i> {{localize "KPE.Manager.Shape.Seal"}}</button></div>
         {{/if}}
         {{/if}}
         {{/if}}
 
         {{#if (eq tab "collision")}}
         <div class="kpm-stage"><div class="kpe-preview kpm-preview kpm-big" data-preview></div></div>
-        <p class="kfp-hint">Collision lines are real walls on the map{{#if many}} (the same lines on each selected particle){{/if}}: nothing passes through them. Draw only the parts that should stop things: the front of a shield, the arch of a doorway. Changes apply at once; Ctrl+Z undoes them.</p>
+        <p class="kfp-hint">{{#if many}}{{localize "KPE.Collision.HintMany"}}{{else}}{{localize "KPE.Collision.Hint"}}{{/if}}</p>
         {{#if collision.playerLimit}}<p class="kfp-hint kpe-warn"><i class="fa-solid fa-triangle-exclamation" inert></i> {{collision.playerLimit}}</p>{{/if}}
         {{> "modules/kostis-particle-effects/templates/collision-tools.hbs" c=collision}}
-        <div class="kpe-actions"><button type="button" class="kfp-btn kfp-small" data-action="collisionOnMap" data-tooltip="Draw its lines right where it stands, with the Collision tool (this window steps out of the way and comes back when you press Done)"><i class="fa-solid fa-person-walking-dashed-line-arrow-right" inert></i> Draw on the map</button></div>
+        <div class="kpe-actions"><button type="button" class="kfp-btn kfp-small" data-action="collisionOnMap" data-tooltip="{{localize "KPE.Collision.OnMapTip"}}"><i class="fa-solid fa-person-walking-dashed-line-arrow-right" inert></i> {{localize "KPE.Collision.OnMap"}}</button></div>
         {{/if}}
 
         {{#if (eq tab "seen")}}
         {{#if token.particle}}
-        <h4 class="kfp-subhead">Drawn</h4>
-        <div class="kfp-field"><label>Order</label>
+        <h4 class="kfp-subhead">{{localize "KPE.Manager.Seen.Drawn"}}</h4>
+        <div class="kfp-field"><label>{{localize "KPE.Manager.Seen.Order"}}</label>
           <select name="token.layer">{{#each token.layers}}<option value="{{value}}" {{#if selected}}selected{{/if}}>{{label}}</option>{{/each}}</select>
         </div>
         {{/if}}
-        <div class="kfp-field"><label>Elevation</label><input type="number" name="token.elevation" step="1" value="{{token.elevation}}"></div>
-        <div class="kfp-field"><label>Opacity</label>
+        <div class="kfp-field"><label>{{localize "KPE.Manager.Seen.Elevation"}}</label><input type="number" name="token.elevation" step="1" value="{{token.elevation}}"></div>
+        <div class="kfp-field"><label>{{localize "KPE.Manager.Seen.Opacity"}}</label>
           <div class="kfp-range"><input type="range" name="token.alpha" min="0" max="1" step="0.05" value="{{token.alpha}}"><output>{{token.alpha}}</output></div>
         </div>
-        <h4 class="kfp-subhead">Who sees it</h4>
+        <h4 class="kfp-subhead">{{localize "KPE.Manager.Seen.WhoSees"}}</h4>
         {{#if token.particle}}
-        <div class="kfp-field"><label>Players see it</label>
-          <select name="token.seen" data-tooltip="Always: drawn over walls and the fog of war, so it shows even where nobody can see">{{#each token.seen}}<option value="{{value}}" {{#if selected}}selected{{/if}}>{{label}}</option>{{/each}}</select>
+        <div class="kfp-field"><label>{{localize "KPE.Manager.Seen.PlayersSee"}}</label>
+          <select name="token.seen" data-tooltip="{{localize "KPE.Manager.Seen.PlayersSeeTip"}}">{{#each token.seen}}<option value="{{value}}" {{#if selected}}selected{{/if}}>{{label}}</option>{{/each}}</select>
         </div>
         {{/if}}
         {{#if isGM}}
-        <div class="kfp-field"><label>Hidden</label><label class="kpe-check"><input type="checkbox" name="token.hidden" {{#if token.hidden}}checked{{/if}}> only the GM sees it</label></div>
+        <div class="kfp-field"><label>{{localize "KPE.Manager.Seen.Hidden"}}</label><label class="kpe-check"><input type="checkbox" name="token.hidden" {{#if token.hidden}}checked{{/if}}> {{localize "KPE.Manager.Seen.HiddenGM"}}</label></div>
         {{/if}}
         {{/if}}
 
         {{#if (eq tab "control")}}
         {{#if control}}
-        <h4 class="kfp-subhead">Who controls it</h4>
-        <p class="kfp-hint">Its owners move it, change it, remove it and play its animations, like any token they own.</p>
-        <div class="kfp-field"><label>Who</label>
-          <select name="control.mode" data-tooltip="Who can move, change and remove it (like a token's owners)">{{#each control.modes}}<option value="{{value}}" {{#if selected}}selected{{/if}}>{{label}}</option>{{/each}}</select>
+        <h4 class="kfp-subhead">{{localize "KPE.Control.Heading"}}</h4>
+        <p class="kfp-hint">{{localize "KPE.Control.Hint"}}</p>
+        <div class="kfp-field"><label>{{localize "KPE.Control.Who"}}</label>
+          <select name="control.mode" data-tooltip="{{localize "KPE.Control.WhoTip"}}">{{#each control.modes}}<option value="{{value}}" {{#if selected}}selected{{/if}}>{{label}}</option>{{/each}}</select>
         </div>
         {{#if control.chosen}}
-        <div class="kfp-field"><label>Players</label>
+        <div class="kfp-field"><label>{{localize "KPE.Control.Players"}}</label>
           <div class="kpm-inline kpm-wrap">
-            {{#each control.players}}<label class="kpe-check"><input type="checkbox" name="control.user.{{id}}" {{#if checked}}checked{{/if}}> {{name}}</label>{{else}}<span class="kfp-muted">No players in this world yet.</span>{{/each}}
+            {{#each control.players}}<label class="kpe-check"><input type="checkbox" name="control.user.{{id}}" {{#if checked}}checked{{/if}}> {{name}}</label>{{else}}<span class="kfp-muted">{{localize "KPE.Control.NoPlayers"}}</span>{{/each}}
           </div>
         </div>
         {{/if}}
-        {{#if control.mixed}}<p class="kfp-hint">The selected particles have different owners; a change applies to all of them.</p>{{/if}}
+        {{#if control.mixed}}<p class="kfp-hint">{{localize "KPE.Control.Mixed"}}</p>{{/if}}
         {{/if}}
-        <h4 class="kfp-subhead">Side</h4>
-        <div class="kfp-field"><label>Disposition</label>
+        <h4 class="kfp-subhead">{{localize "KPE.Control.Side"}}</h4>
+        <div class="kfp-field"><label>{{localize "KPE.Control.Disposition"}}</label>
           <select name="token.disposition">{{#each token.dispositions}}<option value="{{value}}" {{#if selected}}selected{{/if}}>{{label}}</option>{{/each}}</select>
         </div>
-        <p class="kfp-hint">Who passes through it is set in the Collision tab.</p>
+        <p class="kfp-hint">{{localize "KPE.Control.PassThrough"}}</p>
         {{/if}}
 
         {{#if (eq tab "token")}}
         {{#unless many}}
-        <div class="kfp-field"><label>Name</label><input type="text" name="token.name" value="{{token.name}}"></div>
+        <div class="kfp-field"><label>{{localize "KPE.Manager.Token.Name"}}</label><input type="text" name="token.name" value="{{token.name}}"></div>
         {{/unless}}
-        <div class="kfp-field"><label>Size (squares)</label><input type="number" name="token.size" min="0.1" max="100" step="0.05" value="{{token.size}}"></div>
-        <div class="kfp-field"><label>Rotation (°)</label><input type="number" name="token.rotation" min="0" max="360" step="1" value="{{token.rotation}}"></div>
-        <div class="kfp-field"><label>Keep upright</label><label class="kpe-check"><input type="checkbox" name="token.lockRotation" {{#if token.lockRotation}}checked{{/if}}> the image doesn't turn with the token</label></div>
-        <h4 class="kfp-subhead">Light</h4>
-        <div class="kfp-field"><label>Radius (squares)</label><input type="number" name="token.lightRadius" min="0" max="60" step="0.5" value="{{token.lightRadius}}"></div>
-        <div class="kfp-field"><label>Strength</label>
+        <div class="kfp-field"><label>{{localize "KPE.Manager.Token.Size"}}</label><input type="number" name="token.size" min="0.1" max="100" step="0.05" value="{{token.size}}"></div>
+        <div class="kfp-field"><label>{{localize "KPE.Manager.Token.Rotation"}}</label><input type="number" name="token.rotation" min="0" max="360" step="1" value="{{token.rotation}}"></div>
+        <div class="kfp-field"><label>{{localize "KPE.Manager.Token.Upright"}}</label><label class="kpe-check"><input type="checkbox" name="token.lockRotation" {{#if token.lockRotation}}checked{{/if}}> {{localize "KPE.Manager.Token.UprightHint"}}</label></div>
+        <h4 class="kfp-subhead">{{localize "KPE.Manager.Token.Light"}}</h4>
+        <div class="kfp-field"><label>{{localize "KPE.Manager.Token.Radius"}}</label><input type="number" name="token.lightRadius" min="0" max="60" step="0.5" value="{{token.lightRadius}}"></div>
+        <div class="kfp-field"><label>{{localize "KPE.Manager.Token.Strength"}}</label>
           <div class="kfp-range"><input type="range" name="token.lightAlpha" min="0" max="1" step="0.05" value="{{token.lightAlpha}}"><output>{{token.lightAlpha}}</output></div>
         </div>
-        <div class="kfp-field"><label>Colour</label><input type="color" name="token.lightColor" value="{{token.lightColor}}"></div>
-        <div class="kfp-field"><label>Animation</label>
+        <div class="kfp-field"><label>{{localize "KPE.Manager.Token.Colour"}}</label><input type="color" name="token.lightColor" value="{{token.lightColor}}"></div>
+        <div class="kfp-field"><label>{{localize "KPE.Manager.Token.Animation"}}</label>
           <select name="token.lightAnimation">{{#each token.lightAnimations}}<option value="{{value}}" {{#if selected}}selected{{/if}}>{{label}}</option>{{/each}}</select>
         </div>
         {{/if}}
 
         {{#if (eq tab "attach")}}
-        <h4 class="kfp-subhead">Auras {{#if many}}<span class="kfp-muted">(of the first selected)</span>{{/if}}</h4>
+        <h4 class="kfp-subhead">{{localize "KPE.Manager.Attach.Auras"}} {{#if many}}<span class="kfp-muted">{{localize "KPE.Manager.Attach.OfFirst"}}</span>{{/if}}</h4>
         {{#each attach.auras}}
         <div class="kpm-attach" data-aura="{{id}}">
           <span class="kpm-thumb kpm-thumb-sm">{{#if thumb}}<img src="{{thumb}}" alt="">{{/if}}</span>
           <strong>{{name}}</strong>
-          <label data-tooltip="Size around the token">× <input type="number" name="aura.{{id}}.scale" min="0.2" max="10" step="0.1" value="{{scale}}"></label>
-          <label data-tooltip="Spin (°/s)"><i class="fa-solid fa-rotate" inert></i> <input type="number" name="aura.{{id}}.spin" min="-720" max="720" step="5" value="{{spin}}"></label>
-          <label data-tooltip="Drawn under the token"><input type="checkbox" name="aura.{{id}}.below" {{#if below}}checked{{/if}}> under</label>
-          <button type="button" class="kfp-icon-btn kfp-danger" data-action="removeAura" data-tooltip="Remove"><i class="fa-solid fa-xmark" inert></i></button>
+          <label data-tooltip="{{localize "KPE.Manager.Attach.ScaleTip"}}">× <input type="number" name="aura.{{id}}.scale" min="0.2" max="10" step="0.1" value="{{scale}}"></label>
+          <label data-tooltip="{{localize "KPE.Manager.Attach.SpinTip"}}"><i class="fa-solid fa-rotate" inert></i> <input type="number" name="aura.{{id}}.spin" min="-720" max="720" step="5" value="{{spin}}"></label>
+          <label data-tooltip="{{localize "KPE.Manager.Attach.BelowTip"}}"><input type="checkbox" name="aura.{{id}}.below" {{#if below}}checked{{/if}}> {{localize "KPE.Manager.Attach.Below"}}</label>
+          <button type="button" class="kfp-icon-btn kfp-danger" data-action="removeAura" data-tooltip="{{localize "KPE.Manager.Attach.Remove"}}"><i class="fa-solid fa-xmark" inert></i></button>
         </div>
         {{else}}
-        <p class="kfp-hint">No auras.</p>
+        <p class="kfp-hint">{{localize "KPE.Manager.Attach.NoAuras"}}</p>
         {{/each}}
         <div class="kpm-inline">
           <select name="newAura">{{#each attach.auraOptions}}<option value="{{value}}">{{label}}</option>{{/each}}</select>
-          <button type="button" class="kfp-btn kfp-small" data-action="addAura"><i class="fa-solid fa-plus" inert></i> Add aura{{#if many}} to all{{/if}}</button>
+          <button type="button" class="kfp-btn kfp-small" data-action="addAura"><i class="fa-solid fa-plus" inert></i> {{#if many}}{{localize "KPE.Manager.Attach.AddAuraAll"}}{{else}}{{localize "KPE.Manager.Attach.AddAura"}}{{/if}}</button>
         </div>
 
-        <h4 class="kfp-subhead">Emitters {{#if many}}<span class="kfp-muted">(of the first selected)</span>{{/if}}</h4>
+        <h4 class="kfp-subhead">{{localize "KPE.Manager.Attach.Emitters"}} {{#if many}}<span class="kfp-muted">{{localize "KPE.Manager.Attach.OfFirst"}}</span>{{/if}}</h4>
         {{#each attach.emitters}}
         <div class="kpm-attach" data-emitter="{{id}}">
           <i class="fa-solid fa-fire-flame-curved" inert></i>
           <strong>{{name}}</strong>
-          <button type="button" class="kfp-icon-btn kfp-danger" data-action="removeEmitter" data-tooltip="Remove"><i class="fa-solid fa-xmark" inert></i></button>
+          <button type="button" class="kfp-icon-btn kfp-danger" data-action="removeEmitter" data-tooltip="{{localize "KPE.Manager.Attach.Remove"}}"><i class="fa-solid fa-xmark" inert></i></button>
         </div>
         {{else}}
-        <p class="kfp-hint">No emitters.</p>
+        <p class="kfp-hint">{{localize "KPE.Manager.Attach.NoEmitters"}}</p>
         {{/each}}
         <div class="kpm-inline">
           <select name="newEmitter">{{#each attach.emitterOptions}}<option value="{{value}}">{{label}}</option>{{/each}}</select>
-          <button type="button" class="kfp-btn kfp-small" data-action="addEmitter"><i class="fa-solid fa-plus" inert></i> Add emitter{{#if many}} to all{{/if}}</button>
+          <button type="button" class="kfp-btn kfp-small" data-action="addEmitter"><i class="fa-solid fa-plus" inert></i> {{#if many}}{{localize "KPE.Manager.Attach.AddEmitterAll"}}{{else}}{{localize "KPE.Manager.Attach.AddEmitter"}}{{/if}}</button>
         </div>
         {{/if}}
 
         {{#if (eq tab "motion")}}
         {{#unless animator}}
-        <p class="kfp-hint"><i class="fa-solid fa-triangle-exclamation" inert></i> Enable Kostis's Actual Animator to move particles along paths.</p>
+        <p class="kfp-hint"><i class="fa-solid fa-triangle-exclamation" inert></i> {{localize "KPE.Manager.Motion.NeedsAnimator"}}</p>
         {{else}}
         <div class="kpm-status">
           {{#if motion.playing}}
           <i class="fa-solid {{#if motion.paused}}fa-pause{{else}}fa-route{{/if}}" inert></i>
-          <div><strong>{{motion.anim}}</strong><span class="kfp-muted">{{#if motion.paused}}paused{{else}}playing{{/if}}{{#if motion.progress}} · {{motion.progress}}%{{/if}}{{#if motion.copies}} · {{motion.copies}} copies{{/if}}</span></div>
+          <div><strong>{{motion.anim}}</strong><span class="kfp-muted">{{#if motion.paused}}{{localize "KPE.Manager.Motion.Paused"}}{{else}}{{localize "KPE.Manager.Motion.Playing"}}{{/if}}{{#if motion.progress}} · {{motion.progress}}%{{/if}}{{#if motion.copies}} · {{localize "KPE.Manager.Motion.Copies" count=motion.copies}}{{/if}}</span></div>
           {{else}}
-          <i class="fa-solid fa-circle-stop" inert></i><div><strong>Not moving</strong><span class="kfp-muted">Give it a path below.</span></div>
+          <i class="fa-solid fa-circle-stop" inert></i><div><strong>{{localize "KPE.Manager.Motion.NotMoving"}}</strong><span class="kfp-muted">{{localize "KPE.Manager.Motion.GivePath"}}</span></div>
           {{/if}}
         </div>
         {{#if motion.playing}}
         <div class="kpm-actions kpm-inline">
-          <button type="button" class="kfp-btn" data-action="motionPause"><i class="fa-solid {{#if motion.paused}}fa-play{{else}}fa-pause{{/if}}" inert></i> {{#if motion.paused}}Resume{{else}}Pause{{/if}}</button>
-          <button type="button" class="kfp-btn" data-action="motionStop" data-tooltip="Stop where it is"><i class="fa-solid fa-stop" inert></i> Stop here</button>
-          <button type="button" class="kfp-btn" data-action="motionReturn" data-tooltip="Stop and go back to where it started"><i class="fa-solid fa-rotate-left" inert></i> Stop &amp; return</button>
-          <button type="button" class="kfp-btn" data-action="openAnimator"><i class="fa-solid fa-sliders" inert></i> Animator</button>
+          <button type="button" class="kfp-btn" data-action="motionPause"><i class="fa-solid {{#if motion.paused}}fa-play{{else}}fa-pause{{/if}}" inert></i> {{#if motion.paused}}{{localize "KPE.Manager.Motion.Resume"}}{{else}}{{localize "KPE.Manager.Motion.Pause"}}{{/if}}</button>
+          <button type="button" class="kfp-btn" data-action="motionStop" data-tooltip="{{localize "KPE.Manager.Motion.StopTip"}}"><i class="fa-solid fa-stop" inert></i> {{localize "KPE.Manager.Motion.Stop"}}</button>
+          <button type="button" class="kfp-btn" data-action="motionReturn" data-tooltip="{{localize "KPE.Manager.Motion.ReturnTip"}}"><i class="fa-solid fa-rotate-left" inert></i> {{localize "KPE.Manager.Motion.Return"}}</button>
+          <button type="button" class="kfp-btn" data-action="openAnimator"><i class="fa-solid fa-sliders" inert></i> {{localize "KPE.Manager.Motion.Animator"}}</button>
         </div>
-        <div class="kfp-field"><label>Rate ×</label>
+        <div class="kfp-field"><label>{{localize "KPE.Manager.Motion.Rate"}}</label>
           <div class="kfp-range"><input type="range" name="motionRate" min="0" max="4" step="0.05" value="{{motion.rate}}"><output>{{motion.rate}}</output></div>
         </div>
         {{/if}}
-        <h4 class="kfp-subhead">Play a template</h4>
-        <p class="kfp-hint">Attacks fly at the tokens you target (<span data-count="targets">{{motion.targets}}</span> now: right-click tokens with the Cast tool, or press T over them); orbits circle the first one.</p>
+        <h4 class="kfp-subhead">{{localize "KPE.Manager.Motion.PlayTemplate"}}</h4>
+        <p class="kfp-hint">{{{localize "KPE.Manager.Motion.TargetsHint" targets=motion.targets}}}</p>
         <div class="kpm-inline">
           <select name="motion.template">{{#each motion.templates}}<option value="{{value}}" {{#if selected}}selected{{/if}}>{{label}}</option>{{/each}}</select>
-          <button type="button" class="kfp-btn kfp-small kfp-primary" data-action="applyTemplate"><i class="fa-solid fa-play" inert></i> Play</button>
+          <button type="button" class="kfp-btn kfp-small kfp-primary" data-action="applyTemplate"><i class="fa-solid fa-play" inert></i> {{localize "KPE.Manager.Motion.Play"}}</button>
         </div>
         {{#if motion.animations.length}}
-        <h4 class="kfp-subhead">Or one of this scene's animations</h4>
+        <h4 class="kfp-subhead">{{localize "KPE.Manager.Motion.SceneAnimations"}}</h4>
         <div class="kpm-inline">
           <select name="motion.animation">{{#each motion.animations}}<option value="{{value}}" {{#if selected}}selected{{/if}}>{{label}}</option>{{/each}}</select>
-          <button type="button" class="kfp-btn kfp-small" data-action="playAnimation"><i class="fa-solid fa-play" inert></i> Play</button>
+          <button type="button" class="kfp-btn kfp-small" data-action="playAnimation"><i class="fa-solid fa-play" inert></i> {{localize "KPE.Manager.Motion.Play"}}</button>
         </div>
         {{/if}}
         {{/unless}}
@@ -291,25 +291,25 @@
         <div class="kpm-status">
           <i class="fa-solid fa-hourglass-half" inert></i>
           <div>
-            <strong>{{#if (eq life.mode "timed")}}Disappears in {{life.remaining}} s{{/if}}{{#if (eq life.mode "animation")}}Disappears when its animation ends{{/if}}{{#if (eq life.mode "forever")}}Stays until removed{{/if}}</strong>
-            <span class="kfp-muted">Particles from casts clean themselves up; placed ones stay.</span>
+            <strong>{{#if (eq life.mode "timed")}}{{localize "KPE.Manager.Life.Timed" seconds=life.remaining}}{{/if}}{{#if (eq life.mode "animation")}}{{localize "KPE.Manager.Life.Animation"}}{{/if}}{{#if (eq life.mode "forever")}}{{localize "KPE.Manager.Life.Forever"}}{{/if}}</strong>
+            <span class="kfp-muted">{{localize "KPE.Manager.Life.Hint"}}</span>
           </div>
         </div>
-        <div class="kfp-field"><label>Disappear after (s)</label>
+        <div class="kfp-field"><label>{{localize "KPE.Manager.Life.After"}}</label>
           <div class="kpm-inline">
             <input type="number" name="lifeSeconds" min="1" max="36000" step="1" value="{{life.seconds}}">
-            <button type="button" class="kfp-btn kfp-small" data-action="setLifetime" data-mode="timed"><i class="fa-solid fa-hourglass-start" inert></i> Set</button>
+            <button type="button" class="kfp-btn kfp-small" data-action="setLifetime" data-mode="timed"><i class="fa-solid fa-hourglass-start" inert></i> {{localize "KPE.Manager.Life.Set"}}</button>
           </div>
         </div>
         <div class="kpm-actions kpm-inline">
-          <button type="button" class="kfp-btn" data-action="setLifetime" data-mode="forever"><i class="fa-solid fa-infinity" inert></i> Keep forever</button>
+          <button type="button" class="kfp-btn" data-action="setLifetime" data-mode="forever"><i class="fa-solid fa-infinity" inert></i> {{localize "KPE.Manager.Life.KeepForever"}}</button>
         </div>
         {{/if}}
       </div>
       {{else}}
       <div class="kpe-empty kfp-muted">
         <i class="fa-solid fa-hand-pointer" inert></i>
-        <p>Pick particles on the left (or select them on the map) to edit them.</p>
+        <p>{{localize "KPE.Manager.PickHint"}}</p>
       </div>
       {{/if}}
     </section>

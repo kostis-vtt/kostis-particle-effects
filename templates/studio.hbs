@@ -5,10 +5,10 @@
     <button type="button" class="{{#if active}}active{{/if}}" data-action="switchTab" data-tab="{{key}}"><i class="{{icon}}" inert></i> {{label}}</button>
     {{/each}}
     <span class="kpe-tabs-info kfp-muted">
-      <i class="fa-solid fa-users" inert></i> <span data-count="selected">{{selected}}</span> selected &nbsp; <i class="fa-solid fa-crosshairs" inert></i> <span data-count="targets">{{targets}}</span> targeted
+      <i class="fa-solid fa-users" inert></i> <span data-count="selected">{{selected}}</span> {{localize "KPE.Studio.Selected"}} &nbsp; <i class="fa-solid fa-crosshairs" inert></i> <span data-count="targets">{{targets}}</span> {{localize "KPE.Studio.Targeted"}}
     </span>
     <span class="kpe-tabs-actions">
-      <button type="button" class="kfp-btn kfp-small" data-action="undo" {{#unless undo}}disabled{{/unless}} data-tooltip="{{#if undo}}Undo: {{undo}} (Ctrl+Z){{else}}Nothing to undo{{/if}}"><i class="fa-solid fa-rotate-left" inert></i> Undo</button>
+      <button type="button" class="kfp-btn kfp-small" data-action="undo" {{#unless undo}}disabled{{/unless}} data-tooltip="{{#if undo}}{{localize "KPE.Common.UndoTip" undo=undo}}{{else}}{{localize "KPE.Common.NothingToUndo"}}{{/if}}"><i class="fa-solid fa-rotate-left" inert></i> {{localize "KPE.Common.Undo"}}</button>
     </span>
   </nav>
 
@@ -16,7 +16,7 @@
     <aside class="kpe-side">
       <div class="kpe-search">
         <i class="fa-solid fa-magnifying-glass" inert></i>
-        <input type="search" name="search" value="{{search}}" placeholder="Search…" autocomplete="off" spellcheck="false">
+        <input type="search" name="search" value="{{search}}" placeholder="{{localize "KPE.Common.SearchPlaceholder"}}" autocomplete="off" spellcheck="false">
       </div>
       <nav class="kpe-cats">
         {{#each categories}}
@@ -26,11 +26,11 @@
         {{/each}}
       </nav>
       {{#if canSave}}
-      <button type="button" class="kfp-btn kpe-new" data-action="newItem"><i class="fa-solid fa-plus" inert></i> New</button>
+      <button type="button" class="kfp-btn kpe-new" data-action="newItem"><i class="fa-solid fa-plus" inert></i> {{localize "KPE.Common.New"}}</button>
       {{/if}}
       <div class="kpe-share">
-        <button type="button" class="kfp-icon-btn" data-action="exportDesigns" data-tooltip="Save the designs of your own on this tab to a file (to share them, or take them to another world)"><i class="fa-solid fa-file-export" inert></i></button>
-        {{#if canSave}}<button type="button" class="kfp-icon-btn" data-action="importDesigns" data-tooltip="Add the designs in a file to the library (they become your own; nothing here is replaced)"><i class="fa-solid fa-file-import" inert></i></button>{{/if}}
+        <button type="button" class="kfp-icon-btn" data-action="exportDesigns" data-tooltip="{{localize "KPE.Studio.ExportTip"}}"><i class="fa-solid fa-file-export" inert></i></button>
+        {{#if canSave}}<button type="button" class="kfp-icon-btn" data-action="importDesigns" data-tooltip="{{localize "KPE.Studio.ImportTip"}}"><i class="fa-solid fa-file-import" inert></i></button>{{/if}}
       </div>
     </aside>
 
@@ -38,7 +38,7 @@
       {{#if empty}}
       <div class="kpe-empty kfp-muted">
         <i class="fa-solid fa-bookmark" inert></i>
-        <p>Nothing here yet. Pick any item, change it and press <strong>Save</strong> to make it your own.</p>
+        <p>{{{localize "KPE.Studio.Empty"}}}</p>
       </div>
       {{/if}}
       {{#each cards}}
@@ -47,7 +47,7 @@
         <span class="kpe-card-name">{{name}}</span>
         {{#if badge}}<span class="kpe-card-badge">{{badge}}</span>{{/if}}
         {{#unless builtin}}<span class="kpe-card-mine"><i class="fa-solid fa-star" inert></i></span>{{/unless}}
-        {{#if edited}}<span class="kpe-card-mine" data-tooltip="Changed in this world"><i class="fa-solid fa-pen" inert></i></span>{{/if}}
+        {{#if edited}}<span class="kpe-card-mine" data-tooltip="{{localize "KPE.Studio.EditedTip"}}"><i class="fa-solid fa-pen" inert></i></span>{{/if}}
       </button>
       {{/each}}
     </section>
@@ -57,16 +57,16 @@
       <div class="kpe-editor-head">
         <div class="kpe-preview" data-preview></div>
         <div class="kpe-head-fields">
-          <input type="text" name="name" value="{{item.name}}" class="kpe-name" placeholder="Name">
-          <textarea name="description" rows="2" placeholder="Description">{{item.description}}</textarea>
+          <input type="text" name="name" value="{{item.name}}" class="kpe-name" placeholder="{{localize "KPE.Common.Name"}}">
+          <textarea name="description" rows="2" placeholder="{{localize "KPE.Common.Description"}}">{{item.description}}</textarea>
           <div class="kpe-save">
             {{#if canSave}}
-            {{#if canChange}}<button type="button" class="kfp-btn kfp-primary kfp-small" data-action="saveItem" data-tooltip="{{#if item.builtin}}Save your changes to this built-in, for this world (everything that uses it changes too; Reset brings back the original){{else}}Save changes{{/if}}"><i class="fa-solid fa-floppy-disk" inert></i> Save</button>{{/if}}
-            <button type="button" class="kfp-btn kfp-small" data-action="saveCopy" data-tooltip="{{#if item.builtin}}Save as a new one of your own (the built-in stays as it is){{else}}Save a copy{{/if}}"><i class="fa-solid fa-clone" inert></i>{{#if item.builtin}} Save as mine{{/if}}</button>
-            {{#if edited}}{{#if canChange}}<button type="button" class="kfp-btn kfp-small" data-action="resetItem" data-tooltip="Bring back the original built-in"><i class="fa-solid fa-arrow-rotate-left" inert></i> Reset</button>{{/if}}{{/if}}
-            {{#if canChange}}{{#unless item.builtin}}<button type="button" class="kfp-btn kfp-small kfp-danger" data-action="deleteItem" data-tooltip="Delete"><i class="fa-solid fa-trash" inert></i></button>{{/unless}}{{/if}}
+            {{#if canChange}}<button type="button" class="kfp-btn kfp-primary kfp-small" data-action="saveItem" data-tooltip="{{#if item.builtin}}{{localize "KPE.Studio.SaveBuiltinTip"}}{{else}}{{localize "KPE.Studio.SaveTip"}}{{/if}}"><i class="fa-solid fa-floppy-disk" inert></i> {{localize "KPE.Common.Save"}}</button>{{/if}}
+            <button type="button" class="kfp-btn kfp-small" data-action="saveCopy" data-tooltip="{{#if item.builtin}}{{localize "KPE.Studio.SaveCopyBuiltinTip"}}{{else}}{{localize "KPE.Studio.SaveCopyTip"}}{{/if}}"><i class="fa-solid fa-clone" inert></i>{{#if item.builtin}} {{localize "KPE.Studio.SaveAsMine"}}{{/if}}</button>
+            {{#if edited}}{{#if canChange}}<button type="button" class="kfp-btn kfp-small" data-action="resetItem" data-tooltip="{{localize "KPE.Studio.ResetTip"}}"><i class="fa-solid fa-arrow-rotate-left" inert></i> {{localize "KPE.Common.Reset"}}</button>{{/if}}{{/if}}
+            {{#if canChange}}{{#unless item.builtin}}<button type="button" class="kfp-btn kfp-small kfp-danger" data-action="deleteItem" data-tooltip="{{localize "KPE.Common.Delete"}}"><i class="fa-solid fa-trash" inert></i></button>{{/unless}}{{/if}}
             {{/if}}
-            {{#if dirty}}<span class="kpe-unsaved"><i class="fa-solid fa-circle" inert></i> unsaved</span>{{/if}}
+            {{#if dirty}}<span class="kpe-unsaved"><i class="fa-solid fa-circle" inert></i> {{localize "KPE.Common.Unsaved"}}</span>{{/if}}
           </div>
         </div>
       </div>
@@ -74,10 +74,10 @@
       <div class="kpe-editor-scroll">
         {{#if editor.particles}}
         <div class="kpe-actions">
-          <button type="button" class="kfp-btn kfp-primary" data-action="spawnOnMap" data-tooltip="Click on the map to place this particle as a token"><i class="fa-solid fa-location-crosshairs" inert></i> Place on map</button>
-          <button type="button" class="kfp-btn" data-action="attachAura" data-tooltip="Draw this look around the selected tokens"><i class="fa-solid fa-sun" inert></i> Aura on selected</button>
-          <button type="button" class="kfp-btn" data-action="removeAuras" data-tooltip="Remove all auras from the selected tokens"><i class="fa-solid fa-eraser" inert></i></button>
-          {{#if isGM}}<button type="button" class="kfp-btn" data-action="bakeImage" data-tooltip="Save this look as an image file"><i class="fa-solid fa-image" inert></i></button>{{/if}}
+          <button type="button" class="kfp-btn kfp-primary" data-action="spawnOnMap" data-tooltip="{{localize "KPE.Studio.PlaceTip"}}"><i class="fa-solid fa-location-crosshairs" inert></i> {{localize "KPE.Common.PlaceOnMap"}}</button>
+          <button type="button" class="kfp-btn" data-action="attachAura" data-tooltip="{{localize "KPE.Studio.AuraTip"}}"><i class="fa-solid fa-sun" inert></i> {{localize "KPE.Studio.AuraOnSelected"}}</button>
+          <button type="button" class="kfp-btn" data-action="removeAuras" data-tooltip="{{localize "KPE.Studio.RemoveAurasTip"}}"><i class="fa-solid fa-eraser" inert></i></button>
+          {{#if isGM}}<button type="button" class="kfp-btn" data-action="bakeImage" data-tooltip="{{localize "KPE.Studio.BakeTip"}}"><i class="fa-solid fa-image" inert></i></button>{{/if}}
         </div>
 
         <nav class="kfp-tabs kpm-tabs kpe-part-tabs">
@@ -87,18 +87,18 @@
         </nav>
 
         {{#if (eq editor.part "look")}}
-        <div class="kfp-field"><label>Kind</label>
+        <div class="kfp-field"><label>{{localize "KPE.Common.Kind"}}</label>
           <select name="kind">{{#each editor.kinds}}<option value="{{value}}" {{#if selected}}selected{{/if}}>{{label}}</option>{{/each}}</select>
         </div>
-        <div class="kfp-field"><label>Colours</label>
+        <div class="kfp-field"><label>{{localize "KPE.Common.Colours"}}</label>
           <div class="kpe-colors">
             {{#each editor.palette}}<input type="color" name="palette.{{i}}" value="{{value}}">{{/each}}
-            <button type="button" class="kfp-icon-btn" data-action="randomSeed" data-tooltip="New random pattern (seed {{item.seed}})"><i class="fa-solid fa-dice" inert></i></button>
+            <button type="button" class="kfp-icon-btn" data-action="randomSeed" data-tooltip="{{localize "KPE.Common.NewPattern" seed=item.seed}}"><i class="fa-solid fa-dice" inert></i></button>
           </div>
         </div>
         <div class="kpe-palettes">
           {{#each editor.palettes}}
-          <button type="button" class="kpe-palette" data-action="usePalette" data-palette="{{key}}" data-tooltip="{{key}}" style="background: {{gradient}}" aria-label="{{key}}"></button>
+          <button type="button" class="kpe-palette" data-action="usePalette" data-palette="{{key}}" data-tooltip="{{label}}" style="background: {{gradient}}" aria-label="{{label}}"></button>
           {{/each}}
         </div>
         {{#each editor.groups}}
@@ -113,57 +113,57 @@
 
         {{#if (eq editor.part "shape")}}
         {{> "modules/kostis-particle-effects/templates/outline-tools.hbs" o=editor.outline}}
-        <p class="kfp-hint">The cross on the preview is the token's centre. Centre moves the shape to it; on the map, the Mold tool <i class="fa-solid fa-hand" inert></i> moves the centre itself (drag the cross).</p>
+        <p class="kfp-hint">{{{localize "KPE.Studio.ShapeHint"}}}</p>
         {{/if}}
 
         {{#if (eq editor.part "collision")}}
-        <p class="kfp-hint">Lines nothing passes through: placed particles get real walls along them. Draw only the parts that should stop things (the front of a shield, the arch of a doorway); they move, turn and grow with the particle.</p>
+        <p class="kfp-hint">{{localize "KPE.Studio.CollisionHint"}}</p>
         {{> "modules/kostis-particle-effects/templates/collision-tools.hbs" c=editor.collision}}
         {{/if}}
 
         {{#if (eq editor.part "seen")}}
-        <div class="kfp-field"><label>Drawn</label>
+        <div class="kfp-field"><label>{{localize "KPE.Studio.Drawn"}}</label>
           <select name="token.layer">{{#each editor.layers}}<option value="{{value}}" {{#if selected}}selected{{/if}}>{{label}}</option>{{/each}}</select>
         </div>
-        <div class="kfp-field"><label>Players see it</label>
-          <select name="token.seen" data-tooltip="Always: drawn over walls and the fog of war, so it shows even where nobody can see">{{#each editor.seen}}<option value="{{value}}" {{#if selected}}selected{{/if}}>{{label}}</option>{{/each}}</select>
+        <div class="kfp-field"><label>{{localize "KPE.Studio.PlayersSeeIt"}}</label>
+          <select name="token.seen" data-tooltip="{{localize "KPE.Studio.SeenTip"}}">{{#each editor.seen}}<option value="{{value}}" {{#if selected}}selected{{/if}}>{{label}}</option>{{/each}}</select>
         </div>
         {{/if}}
 
         {{#if (eq editor.part "token")}}
-        <div class="kfp-field"><label>Size (squares)</label><input type="number" name="token.size" min="0.1" max="100" step="0.05" value="{{editor.token.size}}"></div>
-        <div class="kfp-field"><label>Keep upright</label><label class="kpe-check"><input type="checkbox" name="token.lockRotation" {{#if editor.token.lockRotation}}checked{{/if}}> the image doesn't turn with the token</label></div>
-        <div class="kfp-field"><label>Light radius (sq)</label><input type="number" name="token.light.radius" min="0" max="60" step="0.5" value="{{editor.token.light.radius}}"></div>
-        <div class="kfp-field"><label>Light strength</label>
+        <div class="kfp-field"><label>{{localize "KPE.Common.SizeSquares"}}</label><input type="number" name="token.size" min="0.1" max="100" step="0.05" value="{{editor.token.size}}"></div>
+        <div class="kfp-field"><label>{{localize "KPE.Common.KeepUpright"}}</label><label class="kpe-check"><input type="checkbox" name="token.lockRotation" {{#if editor.token.lockRotation}}checked{{/if}}> {{localize "KPE.Common.KeepUprightCheck"}}</label></div>
+        <div class="kfp-field"><label>{{localize "KPE.Studio.LightRadius"}}</label><input type="number" name="token.light.radius" min="0" max="60" step="0.5" value="{{editor.token.light.radius}}"></div>
+        <div class="kfp-field"><label>{{localize "KPE.Common.LightStrength"}}</label>
           <div class="kfp-range"><input type="range" name="token.light.intensity" min="0" max="1" step="0.05" value="{{editor.token.light.intensity}}"><output>{{editor.token.light.intensity}}</output></div>
         </div>
-        <div class="kfp-field"><label>Light animation</label>
+        <div class="kfp-field"><label>{{localize "KPE.Common.LightAnimation"}}</label>
           <select name="token.light.animation">{{#each editor.lightAnimations}}<option value="{{value}}" {{#if selected}}selected{{/if}}>{{label}}</option>{{/each}}</select>
         </div>
-        <p class="kfp-hint">Who controls a placed particle is set in Scene particles (Control tab).</p>
+        <p class="kfp-hint">{{localize "KPE.Studio.ControlHint"}}</p>
         {{/if}}
         {{/if}}
 
         {{#if editor.emitters}}
         <div class="kpe-actions">
-          <button type="button" class="kfp-btn kfp-primary" data-action="attachEmitter" data-tooltip="Attach to the selected tokens (it follows them everywhere, animations included)"><i class="fa-solid fa-link" inert></i> Attach to selected</button>
-          <button type="button" class="kfp-btn" data-action="removeEmitters" data-tooltip="Remove all emitters from the selected tokens"><i class="fa-solid fa-eraser" inert></i></button>
-          {{#if isGM}}<button type="button" class="kfp-btn" data-action="placeEmitter" data-tooltip="Click on the map to place a fixed emitter (right-click one to remove it)"><i class="fa-solid fa-location-crosshairs" inert></i> Place on map</button>{{/if}}
-          <button type="button" class="kfp-btn" data-action="burstHere" data-tooltip="Play it once at the selected token"><i class="fa-solid fa-burst" inert></i> Test</button>
+          <button type="button" class="kfp-btn kfp-primary" data-action="attachEmitter" data-tooltip="{{localize "KPE.Studio.AttachTip"}}"><i class="fa-solid fa-link" inert></i> {{localize "KPE.Studio.AttachToSelected"}}</button>
+          <button type="button" class="kfp-btn" data-action="removeEmitters" data-tooltip="{{localize "KPE.Studio.RemoveEmittersTip"}}"><i class="fa-solid fa-eraser" inert></i></button>
+          {{#if isGM}}<button type="button" class="kfp-btn" data-action="placeEmitter" data-tooltip="{{localize "KPE.Studio.PlaceEmitterTip"}}"><i class="fa-solid fa-location-crosshairs" inert></i> {{localize "KPE.Common.PlaceOnMap"}}</button>{{/if}}
+          <button type="button" class="kfp-btn" data-action="burstHere" data-tooltip="{{localize "KPE.Studio.TestTip"}}"><i class="fa-solid fa-burst" inert></i> {{localize "KPE.Studio.Test"}}</button>
         </div>
-        <div class="kfp-field"><label>Particle</label>
+        <div class="kfp-field"><label>{{localize "KPE.Common.Particle"}}</label>
           <select name="particle">{{#each editor.particleOptions}}<option value="{{value}}" {{#if selected}}selected{{/if}}>{{label}}</option>{{/each}}</select>
         </div>
-        <div class="kfp-field"><label>Spawns</label>
+        <div class="kfp-field"><label>{{localize "KPE.Studio.Spawns"}}</label>
           <select name="area">{{#each editor.areas}}<option value="{{value}}" {{#if selected}}selected{{/if}}>{{label}}</option>{{/each}}</select>
         </div>
-        <div class="kfp-field"><label>Then</label>
+        <div class="kfp-field"><label>{{localize "KPE.Studio.Then"}}</label>
           <select name="behavior">{{#each editor.behaviors}}<option value="{{value}}" {{#if selected}}selected{{/if}}>{{label}}</option>{{/each}}</select>
         </div>
-        <div class="kfp-field"><label>Blend</label>
+        <div class="kfp-field"><label>{{localize "KPE.Studio.Blend"}}</label>
           <select name="blend">{{#each editor.blends}}<option value="{{value}}" {{#if selected}}selected{{/if}}>{{label}}</option>{{/each}}</select>
         </div>
-        <div class="kfp-field"><label>One-shot</label><label class="kpe-check"><input type="checkbox" name="oneShot" {{#if item.oneShot}}checked{{/if}}> a single burst (impacts, explosions)</label></div>
+        <div class="kfp-field"><label>{{localize "KPE.Studio.OneShot"}}</label><label class="kpe-check"><input type="checkbox" name="oneShot" {{#if item.oneShot}}checked{{/if}}> {{localize "KPE.Studio.OneShotCheck"}}</label></div>
         {{#each editor.groups}}
         <h4 class="kfp-subhead">{{label}}</h4>
         {{#each fields}}
@@ -177,10 +177,10 @@
         {{#if editor.walls}}
         {{#if isGM}}
         <div class="kpe-actions">
-          <select name="wallTool" data-tooltip="Draw with Foundry's wall tool (any kind of wall: walls, doors, windows…), or drag a shape">{{#each editor.tools}}<option value="{{value}}" {{#if selected}}selected{{/if}}>{{label}}</option>{{/each}}</select>
-          <button type="button" class="kfp-btn kfp-primary" data-action="drawWall" data-tooltip="Draw walls with this effect on the map (real Foundry walls)"><i class="fa-solid fa-pen-nib" inert></i> Draw walls</button>
-          <button type="button" class="kfp-btn" data-action="applyWall" data-tooltip="Put this effect on the walls selected on the Walls layer (any kind: walls, doors, windows, invisible walls)"><i class="fa-solid fa-wand-magic-sparkles" inert></i> On selected walls</button>
-          <button type="button" class="kfp-btn" data-action="openWalls" data-tooltip="Every effect wall on this scene"><i class="fa-solid fa-road-barrier" inert></i> Scene walls</button>
+          <select name="wallTool" data-tooltip="{{localize "KPE.Walls.NewToolTip"}}">{{#each editor.tools}}<option value="{{value}}" {{#if selected}}selected{{/if}}>{{label}}</option>{{/each}}</select>
+          <button type="button" class="kfp-btn kfp-primary" data-action="drawWall" data-tooltip="{{localize "KPE.Studio.DrawWallsTip"}}"><i class="fa-solid fa-pen-nib" inert></i> {{localize "KPE.Walls.DrawWalls"}}</button>
+          <button type="button" class="kfp-btn" data-action="applyWall" data-tooltip="{{localize "KPE.Studio.OnSelectedWallsTip"}}"><i class="fa-solid fa-wand-magic-sparkles" inert></i> {{localize "KPE.Walls.OnSelected"}}</button>
+          <button type="button" class="kfp-btn" data-action="openWalls" data-tooltip="{{localize "KPE.Studio.SceneWallsTip"}}"><i class="fa-solid fa-road-barrier" inert></i> {{localize "KPE.Studio.SceneWalls"}}</button>
         </div>
         {{/if}}
         {{> "modules/kostis-particle-effects/templates/wall-editor.hbs" w=editor.w}}
@@ -188,55 +188,55 @@
 
         {{#if editor.effects}}
         <div class="kpe-actions">
-          <button type="button" class="kfp-btn kfp-primary kfp-big" data-action="castEffect" data-tooltip="Cast it from the selected token at your targets. With nobody targeted yet (or for an effect that appears on a spot) the Cast tool takes over: right-click tokens to target them, then click."><i class="fa-solid fa-wand-magic-sparkles" inert></i> Cast</button>
-          <span class="kfp-muted kpe-cast-hint">Select the caster, then Cast. With nobody targeted, the Cast tool takes over: right-click who it hits, then click.</span>
+          <button type="button" class="kfp-btn kfp-primary kfp-big" data-action="castEffect" data-tooltip="{{localize "KPE.Studio.CastTip"}}"><i class="fa-solid fa-wand-magic-sparkles" inert></i> {{localize "KPE.Studio.Cast"}}</button>
+          <span class="kfp-muted kpe-cast-hint">{{localize "KPE.Studio.CastHint"}}</span>
         </div>
         {{#unless editor.animator}}
-        <p class="kfp-hint"><i class="fa-solid fa-triangle-exclamation" inert></i> Enable Kostis's Actual Animator to give effects motion paths.</p>
+        <p class="kfp-hint"><i class="fa-solid fa-triangle-exclamation" inert></i> {{localize "KPE.Studio.NeedsAnimator"}}</p>
         {{/unless}}
-        <h4 class="kfp-subhead">What appears</h4>
-        <div class="kfp-field"><label>Particle</label>
+        <h4 class="kfp-subhead">{{localize "KPE.Studio.WhatAppears"}}</h4>
+        <div class="kfp-field"><label>{{localize "KPE.Common.Particle"}}</label>
           <select name="particle">{{#each editor.particleOptions}}<option value="{{value}}" {{#if selected}}selected{{/if}}>{{label}}</option>{{/each}}</select>
         </div>
-        <div class="kfp-field"><label>Size (squares)</label><input type="number" name="size" min="0.1" max="100" step="0.05" value="{{item.size}}" placeholder="particle's own" data-nullable="true"></div>
-        <div class="kfp-field"><label>How many</label><input type="number" name="count" min="1" max="12" step="1" value="{{item.count}}"></div>
-        <div class="kfp-field"><label>Where</label>
+        <div class="kfp-field"><label>{{localize "KPE.Common.SizeSquares"}}</label><input type="number" name="size" min="0.1" max="100" step="0.05" value="{{item.size}}" placeholder="{{localize "KPE.Studio.SizePlaceholder"}}" data-nullable="true"></div>
+        <div class="kfp-field"><label>{{localize "KPE.Studio.HowMany"}}</label><input type="number" name="count" min="1" max="12" step="1" value="{{item.count}}"></div>
+        <div class="kfp-field"><label>{{localize "KPE.Studio.Where"}}</label>
           <select name="spawnAt">{{#each editor.spawnAt}}<option value="{{value}}" {{#if selected}}selected{{/if}}>{{label}}</option>{{/each}}</select>
         </div>
-        <h4 class="kfp-subhead">How it moves</h4>
-        <div class="kfp-field"><label>Animation</label>
+        <h4 class="kfp-subhead">{{localize "KPE.Studio.HowItMoves"}}</h4>
+        <div class="kfp-field"><label>{{localize "KPE.Studio.Animation"}}</label>
           <div class="kpm-inline">
             <select name="animation" data-nullable="true" {{#unless editor.animator}}disabled{{/unless}}>{{#each editor.templateOptions}}<option value="{{value}}" {{#if selected}}selected{{/if}}>{{label}}</option>{{/each}}</select>
-            <button type="button" class="kfp-icon-btn" data-action="shapeMotion" {{#unless editor.canShapeMotion}}disabled{{/unless}} data-tooltip="Shape this motion by hand: it opens on the map in the animator (at the selected token). Save it as a template there and this effect uses it."><i class="fa-solid fa-bezier-curve" inert></i></button>
+            <button type="button" class="kfp-icon-btn" data-action="shapeMotion" {{#unless editor.canShapeMotion}}disabled{{/unless}} data-tooltip="{{localize "KPE.Studio.ShapeMotionTip"}}"><i class="fa-solid fa-bezier-curve" inert></i></button>
           </div>
         </div>
-        <div class="kfp-field"><label>Orbits</label>
+        <div class="kfp-field"><label>{{localize "KPE.Studio.Orbits"}}</label>
           <select name="anchor">{{#each editor.anchors}}<option value="{{value}}" {{#if selected}}selected{{/if}}>{{label}}</option>{{/each}}</select>
         </div>
-        <div class="kfp-field"><label>Speed ×</label><input type="number" name="rate" min="0.1" max="5" step="0.1" value="{{item.rate}}"></div>
-        <h4 class="kfp-subhead">Extras</h4>
-        <div class="kfp-field"><label>Trail</label>
+        <div class="kfp-field"><label>{{localize "KPE.Studio.Speed"}}</label><input type="number" name="rate" min="0.1" max="5" step="0.1" value="{{item.rate}}"></div>
+        <h4 class="kfp-subhead">{{localize "KPE.Studio.Extras"}}</h4>
+        <div class="kfp-field"><label>{{localize "KPE.Studio.Trail"}}</label>
           <select name="trail" data-nullable="true">{{#each editor.trailOptions}}<option value="{{value}}" {{#if selected}}selected{{/if}}>{{label}}</option>{{/each}}</select>
         </div>
-        <div class="kfp-field"><label>Impact</label>
+        <div class="kfp-field"><label>{{localize "KPE.Studio.Impact"}}</label>
           <select name="impact" data-nullable="true">{{#each editor.impactOptions}}<option value="{{value}}" {{#if selected}}selected{{/if}}>{{label}}</option>{{/each}}</select>
         </div>
-        <div class="kfp-field"><label>Caster aura</label>
+        <div class="kfp-field"><label>{{localize "KPE.Studio.CasterAura"}}</label>
           <select name="casterAura" data-nullable="true">{{#each editor.auraOptions}}<option value="{{value}}" {{#if selected}}selected{{/if}}>{{label}}</option>{{/each}}</select>
         </div>
-        <div class="kfp-field"><label>Controlled by</label>
-          <select name="owners" data-tooltip="Who can move, change and remove the particles it makes">{{#each editor.owners}}<option value="{{value}}" {{#if selected}}selected{{/if}}>{{label}}</option>{{/each}}</select>
+        <div class="kfp-field"><label>{{localize "KPE.Studio.ControlledBy"}}</label>
+          <select name="owners" data-tooltip="{{localize "KPE.Studio.OwnersTip"}}">{{#each editor.owners}}<option value="{{value}}" {{#if selected}}selected{{/if}}>{{label}}</option>{{/each}}</select>
         </div>
-        <div class="kfp-field"><label>Lasts</label>
+        <div class="kfp-field"><label>{{localize "KPE.Studio.Lasts"}}</label>
           <select name="lifetime">{{#each editor.lifetimes}}<option value="{{value}}" {{#if selected}}selected{{/if}}>{{label}}</option>{{/each}}</select>
         </div>
         {{#if editor.timed}}
-        <div class="kfp-field"><label>Seconds</label><input type="number" name="seconds" min="1" max="3600" step="1" value="{{item.seconds}}"></div>
+        <div class="kfp-field"><label>{{localize "KPE.Studio.Seconds"}}</label><input type="number" name="seconds" min="1" max="3600" step="1" value="{{item.seconds}}"></div>
         {{/if}}
         {{/if}}
       </div>
       {{else}}
-      <div class="kpe-empty kfp-muted"><p>Select something on the left.</p></div>
+      <div class="kpe-empty kfp-muted"><p>{{localize "KPE.Studio.SelectSomething"}}</p></div>
       {{/if}}
     </section>
   </div>

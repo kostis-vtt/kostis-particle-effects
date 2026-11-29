@@ -13,6 +13,7 @@ import {normalizePreset} from "./presets.js";
 import {frameOf, toLocal, toWorld} from "./shape-frame.js";
 import {remember, restore, snapshot} from "./undo.js";
 import {particleAt, selectedTokens} from "./selection.js";
+import {loc} from "./i18n.js";
 
 const hub = () => game.modules.get(HUB_ID)?.api;
 
@@ -36,7 +37,7 @@ export async function saveCollision(docs, collision, {label}={}) {
   const before = snapshot(docs);
   await scene.updateEmbeddedDocuments("Token", docs.map(d => ({_id: d.id, [`flags.${MODULE_ID}.${FLAG_PARTICLE}.preset.collision`]: collision})),
     {[NO_HISTORY]: true});
-  remember(label ?? game.i18n.format("KPE.Undo.Collision", {count: docs.length}), () => restore(scene, before), scene);
+  remember(label ?? loc("KPE.Undo.Collision", {count: docs.length}), () => restore(scene, before), scene);
 }
 
 export class CollisionTool {
@@ -84,34 +85,35 @@ export class CollisionTool {
     const d = this.#drawing;
     const n = this.#collision(doc)?.lines.length ?? 0;
     const lines = [
-      {how: "Click a particle", what: "picks it (its square and its lines show)"},
-      {how: "Click inside its square", what: "starts a line; each click adds a point"},
-      {how: "Click the line's first point", what: "closes it into a ring"},
-      {how: "Double-click or right-click", what: "finishes the line"},
-      {how: "Drag a point or a line", what: "moves it"},
-      {how: "Double-click a line", what: "adds a point there"},
-      {how: "Right-click a point", what: "removes it"},
-      {how: "Right-click a line", what: "cuts it between its points (a ring opens into an arc)"},
-      {how: "Colours", what: "orange stops movement, blue sight and light, red both (set each line in Scene particles, Collision tab)"}
+      {how: loc("KPE.Guide.ClickParticle"), what: loc("KPE.Guide.Collision.ClickParticle")},
+      {how: loc("KPE.Guide.Collision.ClickSquare"), what: loc("KPE.Guide.Collision.ClickSquareWhat")},
+      {how: loc("KPE.Guide.Collision.ClickFirst"), what: loc("KPE.Guide.Collision.ClickFirstWhat")},
+      {how: loc("KPE.Guide.Collision.Finish"), what: loc("KPE.Guide.Collision.FinishWhat")},
+      {how: loc("KPE.Guide.Collision.Drag"), what: loc("KPE.Guide.MovesIt")},
+      {how: loc("KPE.Guide.Collision.DoubleLine"), what: loc("KPE.Guide.AddsPoint")},
+      {how: loc("KPE.Guide.RightPoint"), what: loc("KPE.Guide.RemovesIt")},
+      {how: loc("KPE.Guide.Collision.RightLine"), what: loc("KPE.Guide.Collision.RightLineWhat")},
+      {how: loc("KPE.Guide.Collision.Colours"), what: loc("KPE.Guide.Collision.ColoursWhat")}
     ];
     const drawing = [
-      {label: "Finish the line", icon: "fa-solid fa-check", primary: true, disabled: (d?.points.length ?? 0) < 2, run: () => this.finish(false)},
-      {label: "Close it into a ring", icon: "fa-solid fa-circle-notch", disabled: (d?.points.length ?? 0) < 3, run: () => this.finish(true)},
-      {label: "Cancel the line", icon: "fa-solid fa-xmark", run: () => this.cancel()}
+      {label: loc("KPE.Collision.Finish"), icon: "fa-solid fa-check", primary: true, disabled: (d?.points.length ?? 0) < 2, run: () => this.finish(false)},
+      {label: loc("KPE.Collision.CloseRing"), icon: "fa-solid fa-circle-notch", disabled: (d?.points.length ?? 0) < 3, run: () => this.finish(true)},
+      {label: loc("KPE.Guide.Collision.CancelLine"), icon: "fa-solid fa-xmark", run: () => this.cancel()}
     ];
     const idle = [
-      {label: "Ring round its body", icon: "fa-regular fa-circle", disabled: !doc, run: () => this.addRing("edge"),
-        hint: "A ring round the edge of its body, to cut down to what should stop things"},
-      {label: "Ring along its outline", icon: "fa-solid fa-draw-polygon", disabled: !doc, run: () => this.addRing("outline")},
-      {label: "Clear its lines", icon: "fa-solid fa-eraser", danger: true, disabled: !doc || !n, run: () => this.clear()},
-      {label: "Each line's settings", icon: "fa-solid fa-list-check", disabled: !doc, hint: "What each line stops: its Collision tab in Scene particles",
+      {label: loc("KPE.Guide.Collision.RingBody"), icon: "fa-regular fa-circle", disabled: !doc, run: () => this.addRing("edge"),
+        hint: loc("KPE.Guide.Collision.RingBodyHint")},
+      {label: loc("KPE.Guide.Collision.RingOutline"), icon: "fa-solid fa-draw-polygon", disabled: !doc, run: () => this.addRing("outline")},
+      {label: loc("KPE.Guide.Collision.ClearLines"), icon: "fa-solid fa-eraser", danger: true, disabled: !doc || !n, run: () => this.clear()},
+      {label: loc("KPE.Guide.Collision.LineSettings"), icon: "fa-solid fa-list-check", disabled: !doc, hint: loc("KPE.Guide.Collision.LineSettingsHint"),
         run: () => game.modules.get(MODULE_ID).api.openManager({tokens: [doc.id], tab: "collision"})}
     ];
+    const points = d?.points.length ?? 0;
     return {
-      title: "Collision", icon: "fa-solid fa-person-walking-dashed-line-arrow-right",
-      intro: "Draw lines on a particle that nothing passes through: they become real walls that move, turn and grow with it.",
-      status: d ? `Drawing a line: ${d.points.length} point${d.points.length === 1 ? "" : "s"}`
-        : (doc ? `“${doc.name}”: ${n} line${n === 1 ? "" : "s"}` : "Click a particle to pick it"),
+      title: loc("KPE.Guide.Collision.Title"), icon: "fa-solid fa-person-walking-dashed-line-arrow-right",
+      intro: loc("KPE.Guide.Collision.Intro"),
+      status: d ? loc(points === 1 ? "KPE.Guide.Collision.DrawingOne" : "KPE.Guide.Collision.Drawing", {count: points})
+        : (doc ? loc(n === 1 ? "KPE.Guide.Collision.LinesOne" : "KPE.Guide.Collision.Lines", {name: doc.name, count: n}) : loc("KPE.Guide.PickParticle")),
       lines, actions: d ? drawing : idle, options: [snapOption()]
     };
   }

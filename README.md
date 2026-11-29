@@ -275,6 +275,10 @@ items are used* turns it off everywhere. Players need the *Cast effects* permiss
 
 *Animate particles*, *frame rate*, *texture quality*, *Show particle emitters* and *Reduce flashing* are per-client, so slower machines can scale down without affecting anyone else. *Reduce flashing* tones pulsing looks, sparkles, pulsing walls and lightning down and slows them; it is on by default for anyone whose browser asks for reduced motion.
 
+## Translations
+
+Every text the module shows is in `lang/en.json`, under `KPE`. To translate it, copy the file to `lang/<language code>.json`, translate the texts (keep the `{placeholders}` and any markup as they are) and add the file to `languages` in `module.json`. The names and descriptions of the built-in designs stay in English, because macros and the dnd5e integration find them by name.
+
 ## Support
 
 Found a bug? [Report it](https://github.com/kostis-vtt/kostis-particle-effects/issues/new/choose). For questions, ideas, or to show what you made with it, head to [Discussions](https://github.com/kostis-vtt/kostis-particle-effects/discussions).

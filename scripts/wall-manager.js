@@ -2,7 +2,8 @@
 // as a shape), put on the selected walls or along an animator path, and a full editor (look edited live on the map,
 // how it appears, what it blocks, its particles).
 
-import {HUB_ID, MODULE_ID, MODULE_TITLE, animatorApi} from "./const.js";
+import {HUB_ID, MODULE_ID, animatorApi} from "./const.js";
+import {loc} from "./i18n.js";
 import {LINE_STYLES} from "./line-shader.js";
 import {BLOCKS, MAX_LAYERS, REVEAL_MODES, normalizeLayer, normalizeWall} from "./wall-presets.js";
 import {EffectWalls, sceneWalls, wallGroups, wallsOf} from "./effect-walls.js";
@@ -29,7 +30,7 @@ export class WallManager extends WindowView(HandlebarsApplicationMixin(Applicati
     id: "kpe-walls",
     // (Always dark: the family's colours are made for it, whatever the interface theme)
     classes: ["themed", "theme-dark", "kfp-app", "kpe-studio", "kpe-manager", "kpe-walls"],
-    window: {title: `${MODULE_TITLE}: Effect walls`, icon: "fa-solid fa-road-barrier", resizable: true},
+    window: {title: "KPE.Walls.WindowTitle", icon: "fa-solid fa-road-barrier", resizable: true},
     position: {width: 960, height: 700},
     actions: {
       ...VIEW_ACTIONS,
@@ -132,7 +133,8 @@ export class WallManager extends WindowView(HandlebarsApplicationMixin(Applicati
     });
     ctx.presets = Library.all("walls").map(p => ({value: p.id, label: `${p.name}${p.builtin ? "" : " ★"}`, selected: p.id === this.#new.preset}));
     ctx.tools = Object.entries(WALL_SHAPES).map(([k, t]) => ({value: k, label: t.label, selected: k === this.#new.tool}));
-    ctx.paths = anims.map(a => ({value: a.id, label: `${a.name}${a.tokens.length ? ` (${a.tokens.length} token${a.tokens.length === 1 ? "" : "s"})` : ""}`,
+    ctx.paths = anims.map(a => ({value: a.id, label: !a.tokens.length ? a.name
+      : loc(a.tokens.length === 1 ? "KPE.Walls.PathTokens" : "KPE.Walls.PathTokensN", {name: a.name, count: a.tokens.length}),
       selected: a.id === this.#new.path}));
 
     const cur = walls.find(w => w.id === this.#selected);
@@ -294,8 +296,8 @@ export class WallManager extends WindowView(HandlebarsApplicationMixin(Applicati
   }
 
   static async #onRemoveWithWalls() {
-    const ok = await DialogV2.confirm({window: {title: "Remove effect and walls"},
-      content: "<p>Remove this effect <strong>and</strong> the walls it is on? (Ctrl+Z brings both back.)</p>"});
+    const ok = await DialogV2.confirm({window: {title: loc("KPE.Walls.RemoveWallsTitle")},
+      content: `<p>${loc("KPE.Walls.RemoveWallsText")}</p>`});
     if ( !ok ) return;
     if ( this.#selected ) EffectWalls.preview(this.#selected, null);
     this.#draft = null;
@@ -359,8 +361,8 @@ export class WallManager extends WindowView(HandlebarsApplicationMixin(Applicati
   }
 
   static async #onRemoveWithPath() {
-    const ok = await DialogV2.confirm({window: {title: "Remove wall and path"},
-      content: "<p>Remove this wall <strong>and</strong> the animator path it follows? (Ctrl+Z brings both back.)</p>"});
+    const ok = await DialogV2.confirm({window: {title: loc("KPE.Walls.RemovePathTitle")},
+      content: `<p>${loc("KPE.Walls.RemovePathText")}</p>`});
     if ( !ok ) return;
     if ( this.#selected ) EffectWalls.preview(this.#selected, null);
     this.#draft = null;

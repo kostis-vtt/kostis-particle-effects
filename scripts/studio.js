@@ -1,8 +1,10 @@
 // The Particle Studio: browse, edit, save and use particles, emitters and effects, with a live preview.
 
-import {ANIMATOR_ID, HUB_ID, MODULE_ID, MODULE_TITLE} from "./const.js";
+import {ANIMATOR_ID, HUB_ID, MODULE_ID} from "./const.js";
+import {loc, localized} from "./i18n.js";
 import {KINDS} from "./shader.js";
-import {CATEGORIES, LIGHT_ANIMATIONS, LOOK_FIELDS, PALETTE_PRESETS, TOKEN_LAYERS, TOKEN_SEEN, normalizePreset} from "./presets.js";
+import {CATEGORIES, LIGHT_ANIMATIONS, LIGHT_ANIMATION_LABELS, LOOK_FIELDS, PALETTE_LABELS, PALETTE_PRESETS, TOKEN_LAYERS,
+  TOKEN_SEEN, normalizePreset} from "./presets.js";
 import {CollisionControls} from "./collision-editor.js";
 import {AREAS, BEHAVIORS, BLENDS, EMITTER_FIELDS, normalizeEmitter} from "./emitter-presets.js";
 import {ANCHORS, LIFETIMES, SPAWN_AT, normalizeEffect} from "./effect-presets.js";
@@ -28,28 +30,32 @@ import {chooseImport, downloadDesigns} from "./share.js";
 
 const {ApplicationV2, HandlebarsApplicationMixin, DialogV2} = foundry.applications.api;
 
-const EMITTER_GROUPS = [
-  {label: "Flow", keys: ["rate", "count", "burst"]},
-  {label: "Life", keys: ["lifeMin", "lifeMax", "fadeIn", "fadeOut"]},
-  {label: "Movement", keys: ["speedMin", "speedMax", "angle", "spread", "gravity", "orbitSpeed"]},
-  {label: "Look", keys: ["radius", "sizeMin", "sizeMax", "grow", "alphaMin", "alphaMax", "spin"]}
-];
+const EMITTER_GROUPS = localized([
+  {label: "KPE.Emitter.Group.Flow", keys: ["rate", "count", "burst"]},
+  {label: "KPE.Emitter.Group.Life", keys: ["lifeMin", "lifeMax", "fadeIn", "fadeOut"]},
+  {label: "KPE.Emitter.Group.Movement", keys: ["speedMin", "speedMax", "angle", "spread", "gravity", "orbitSpeed"]},
+  {label: "KPE.Emitter.Group.Look", keys: ["radius", "sizeMin", "sizeMax", "grow", "alphaMin", "alphaMax", "spin"]}
+]);
 const TAB_CATEGORIES = {
   particles: CATEGORIES,
-  emitters: {emitters: {label: "Emitters", icon: "fa-solid fa-fire-flame-curved"}, bursts: {label: "Bursts", icon: "fa-solid fa-burst"},
-    mine: {label: "My emitters", icon: "fa-solid fa-bookmark"}},
-  effects: {effects: {label: "Effects", icon: "fa-solid fa-wand-magic-sparkles"}, mine: {label: "My effects", icon: "fa-solid fa-bookmark"}},
-  walls: {walls: {label: "Wall styles", icon: "fa-solid fa-road-barrier"}, mine: {label: "My walls", icon: "fa-solid fa-bookmark"}}
+  ...localized({
+    emitters: {emitters: {label: "KPE.Category.Emitters", icon: "fa-solid fa-fire-flame-curved"},
+      bursts: {label: "KPE.Category.Bursts", icon: "fa-solid fa-burst"}, mine: {label: "KPE.Category.MyEmitters", icon: "fa-solid fa-bookmark"}},
+    effects: {effects: {label: "KPE.Category.Effects", icon: "fa-solid fa-wand-magic-sparkles"},
+      mine: {label: "KPE.Category.MyEffects", icon: "fa-solid fa-bookmark"}},
+    walls: {walls: {label: "KPE.Category.WallStyles", icon: "fa-solid fa-road-barrier"},
+      mine: {label: "KPE.Category.MyWalls", icon: "fa-solid fa-bookmark"}}
+  })
 };
 const NORMALIZE = {particles: normalizePreset, emitters: normalizeEmitter, effects: normalizeEffect, walls: normalizeWallPreset};
 /** The particle editor's parts (like the manager's tabs). */
-const PARTS = {
-  look: {label: "Look", icon: "fa-solid fa-palette", hint: "Its kind, colours and pattern"},
-  shape: {label: "Shape", icon: "fa-solid fa-draw-polygon", hint: "Its outline, drawn by hand, and its centre"},
-  collision: {label: "Collision", icon: "fa-solid fa-road-barrier", hint: "Lines nothing passes through (real walls on the map)"},
-  seen: {label: "Seen", icon: "fa-solid fa-eye", hint: "Drawing order and who sees it"},
-  token: {label: "Token", icon: "fa-solid fa-user", hint: "Size, turning and light"}
-};
+const PARTS = localized({
+  look: {label: "KPE.Studio.Part.Look", icon: "fa-solid fa-palette", hint: "KPE.Studio.Part.LookHint"},
+  shape: {label: "KPE.Studio.Part.Shape", icon: "fa-solid fa-draw-polygon", hint: "KPE.Studio.Part.ShapeHint"},
+  collision: {label: "KPE.Studio.Part.Collision", icon: "fa-solid fa-road-barrier", hint: "KPE.Studio.Part.CollisionHint"},
+  seen: {label: "KPE.Studio.Part.Seen", icon: "fa-solid fa-eye", hint: "KPE.Studio.Part.SeenHint"},
+  token: {label: "KPE.Studio.Part.Token", icon: "fa-solid fa-user", hint: "KPE.Studio.Part.TokenHint"}
+});
 
 export class ParticleStudio extends WindowView(HandlebarsApplicationMixin(ApplicationV2)) {
 
@@ -57,7 +63,7 @@ export class ParticleStudio extends WindowView(HandlebarsApplicationMixin(Applic
     id: "kpe-studio",
     // (Always dark: the family's colours are made for it, whatever the interface theme)
     classes: ["themed", "theme-dark", "kfp-app", "kpe-studio"],
-    window: {title: `${MODULE_TITLE}: Studio`, icon: "fa-solid fa-wand-sparkles", resizable: true},
+    window: {title: "KPE.Studio.Title", icon: "fa-solid fa-wand-sparkles", resizable: true},
     position: {width: 1000, height: 700},
     actions: {
       ...VIEW_ACTIONS,
@@ -209,7 +215,7 @@ export class ParticleStudio extends WindowView(HandlebarsApplicationMixin(Applic
       id: x.id, name: x.name, description: x.description, builtin: x.builtin, thumb: thumbOf(x),
       selected: x.id === current?.id, edited: !!x.edited,
       hidden: !!q && !`${x.name} ${x.description}`.toLowerCase().includes(q),
-      badge: tab === "particles" ? KINDS[x.kind]?.label : (tab === "emitters" ? (x.oneShot ? "burst" : `${x.rate}/s`)
+      badge: tab === "particles" ? KINDS[x.kind]?.label : (tab === "emitters" ? (x.oneShot ? loc("KPE.Studio.BadgeBurst") : loc("KPE.Studio.BadgeRate", {rate: x.rate}))
         : (tab === "walls" ? LINE_STYLES[x.look.style]?.label : null))
     }));
     const categories = Object.entries(cats).map(([key, c]) => ({
@@ -218,15 +224,14 @@ export class ParticleStudio extends WindowView(HandlebarsApplicationMixin(Applic
     }));
     return {
       view: "library", views: viewsContext("library"), helpOpen: help.open,
-      dragHint: {particles: "drag it onto the map to place it there, or onto the hotbar for a macro", emitters: "drag it onto a token to attach it, or onto the map",
-        effects: "drag it onto a token to cast it at that token (from your selected one), or onto the map",
-        walls: "drag it onto a wall: it goes on that wall and every wall joined to it"}[tab],
+      dragHint: loc({particles: "KPE.Studio.DragHint.Particles", emitters: "KPE.Studio.DragHint.Emitters",
+        effects: "KPE.Studio.DragHint.Effects", walls: "KPE.Studio.DragHint.Walls"}[tab]),
       tab, tabs: [
-        {key: "particles", label: "Particles", icon: "fa-solid fa-circle-nodes", active: tab === "particles"},
-        {key: "emitters", label: "Emitters", icon: "fa-solid fa-fire-flame-curved", active: tab === "emitters"},
-        {key: "effects", label: "Effects", icon: "fa-solid fa-wand-magic-sparkles", active: tab === "effects"},
+        {key: "particles", label: loc("KPE.Studio.Tab.Particles"), icon: "fa-solid fa-circle-nodes", active: tab === "particles"},
+        {key: "emitters", label: loc("KPE.Studio.Tab.Emitters"), icon: "fa-solid fa-fire-flame-curved", active: tab === "emitters"},
+        {key: "effects", label: loc("KPE.Studio.Tab.Effects"), icon: "fa-solid fa-wand-magic-sparkles", active: tab === "effects"},
         // (Walls are the GM's: players can't change the scene's walls)
-        ...(game.user.isGM ? [{key: "walls", label: "Walls", icon: "fa-solid fa-road-barrier", active: tab === "walls"}] : [])
+        ...(game.user.isGM ? [{key: "walls", label: loc("KPE.Studio.Tab.Walls"), icon: "fa-solid fa-road-barrier", active: tab === "walls"}] : [])
       ],
       categories, cards, search: this.#search, empty: !cards.length,
       item: current, dirty: this.#dirty[tab], isGM: game.user.isGM,
@@ -258,7 +263,8 @@ export class ParticleStudio extends WindowView(HandlebarsApplicationMixin(Applic
         particles: true,
         kinds: selectOptions(KINDS, item.kind),
         palette: item.palette.map((c, i) => ({i, value: c})),
-        palettes: Object.entries(PALETTE_PRESETS).map(([key, colors]) => ({key, colors, gradient: `linear-gradient(90deg, ${colors.join(", ")})`})),
+        palettes: Object.entries(PALETTE_PRESETS).map(([key, colors]) => ({key, label: PALETTE_LABELS[key] ?? key, colors,
+          gradient: `linear-gradient(90deg, ${colors.join(", ")})`})),
         part: this.#part,
         parts: Object.entries(PARTS).map(([key, p]) => ({key, ...p, active: key === this.#part})),
         outline: outlineToolsContext(item.outline, this.#mold.molding),
@@ -268,7 +274,7 @@ export class ParticleStudio extends WindowView(HandlebarsApplicationMixin(Applic
         token: item.token,
         layers: selectOptions(TOKEN_LAYERS, item.token.layer),
         seen: selectOptions(TOKEN_SEEN, item.token.seen),
-        lightAnimations: LIGHT_ANIMATIONS.map(v => ({value: v, label: v, selected: v === item.token.light.animation}))
+        lightAnimations: LIGHT_ANIMATIONS.map(v => ({value: v, label: LIGHT_ANIMATION_LABELS[v] ?? v, selected: v === item.token.light.animation}))
       };
     }
     if ( tab === "emitters" ) {
@@ -276,7 +282,7 @@ export class ParticleStudio extends WindowView(HandlebarsApplicationMixin(Applic
       const pid = typeof item.particle === "object" ? item.particle.id : item.particle;
       return {
         emitters: true,
-        particleOptions: [{value: "inherit", label: "The token's own colours (inherit)", selected: pid === "inherit"},
+        particleOptions: [{value: "inherit", label: loc("KPE.Studio.InheritColours"), selected: pid === "inherit"},
           ...particles.map(p => ({value: p.id, label: `${p.name}${p.builtin ? "" : " ★"}`, selected: p.id === pid}))],
         areas: selectOptions(AREAS, item.area),
         behaviors: selectOptions(BEHAVIORS, item.behavior),
@@ -288,7 +294,7 @@ export class ParticleStudio extends WindowView(HandlebarsApplicationMixin(Applic
     const emitters = Library.all("emitters");
     const kaa = game.modules.get(ANIMATOR_ID);
     const templates = kaa?.active ? kaa.api.templates() : [];
-    const opt = (list, value, filter=() => true) => [{value: "", label: "None", selected: !value},
+    const opt = (list, value, filter=() => true) => [{value: "", label: loc("KPE.Common.None"), selected: !value},
       ...list.filter(filter).map(x => ({value: x.id, label: `${x.name}${x.builtin === false ? " ★" : ""}`, selected: x.id === value}))];
     return {
       effects: true,
@@ -503,7 +509,7 @@ export class ParticleStudio extends WindowView(HandlebarsApplicationMixin(Applic
     if ( !item || (item.id ? (item.id !== watch.id) : (item.name !== watch.name)) ) return;
     item.animation = added.id;
     this.#dirty.effects = true;
-    ui.notifications.info(game.i18n.format("KPE.Info.MotionLinked", {name: added.name}));
+    ui.notifications.info(loc("KPE.Info.MotionLinked", {name: added.name}));
     this.render();
   }
 
@@ -557,13 +563,13 @@ export class ParticleStudio extends WindowView(HandlebarsApplicationMixin(Applic
   }
 
   async #confirmDiscard() {
-    return DialogV2.confirm({window: {title: "Unsaved changes"}, content: "<p>Discard your changes to this item?</p>"});
+    return DialogV2.confirm({window: {title: loc("KPE.Studio.UnsavedTitle")}, content: `<p>${loc("KPE.Studio.UnsavedText")}</p>`});
   }
 
   static #onNew() {
-    const base = {particles: {name: "New particle", kind: "orb", palette: PALETTE_PRESETS.arcane},
-      emitters: {name: "New emitter", particle: "inherit"}, effects: {name: "New effect"},
-      walls: {name: "New wall", look: {style: "fire"}}}[this.#tab];
+    const base = {particles: {name: loc("KPE.Studio.NewParticle"), kind: "orb", palette: PALETTE_PRESETS.arcane},
+      emitters: {name: loc("KPE.Studio.NewEmitter"), particle: "inherit"}, effects: {name: loc("KPE.Studio.NewEffect")},
+      walls: {name: loc("KPE.Studio.NewWall"), look: {style: "fire"}}}[this.#tab];
     this.#draft[this.#tab] = NORMALIZE[this.#tab]({...base, seed: Math.floor(Math.random() * 99999)});
     this.#dirty[this.#tab] = true;
     this.#category[this.#tab] = "mine";
@@ -578,7 +584,7 @@ export class ParticleStudio extends WindowView(HandlebarsApplicationMixin(Applic
     State.select(this.#tab, saved.id);
     this.#draft[this.#tab] = null;
     if ( !saved.builtin ) this.#category[this.#tab] = "mine";
-    ui.notifications.info(game.i18n.format("KPE.Info.Saved", {name: saved.name}));
+    ui.notifications.info(loc("KPE.Info.Saved", {name: saved.name}));
     this.render();
   }
 
@@ -586,8 +592,8 @@ export class ParticleStudio extends WindowView(HandlebarsApplicationMixin(Applic
   static async #onReset() {
     const item = this.#current();
     if ( !item?.builtin || !Library.edited(this.#tab, item.id) ) return;
-    const ok = await DialogV2.confirm({window: {title: "Reset"},
-      content: `<p>Bring back the original <strong>${foundry.utils.escapeHTML(item.name)}</strong>? Your changes to it are lost.</p>`});
+    const ok = await DialogV2.confirm({window: {title: loc("KPE.Common.Reset")},
+      content: `<p>${loc("KPE.Studio.ResetText", {name: `<strong>${foundry.utils.escapeHTML(item.name)}</strong>`})}</p>`});
     if ( !ok ) return;
     await Library.reset(this.#tab, item.id);
     this.#draft[this.#tab] = null;
@@ -598,7 +604,7 @@ export class ParticleStudio extends WindowView(HandlebarsApplicationMixin(Applic
   static async #onSaveCopy() {
     const item = this.#current();
     if ( !item ) return;
-    const saved = await Library.save(this.#tab, {...item, id: null, name: item.builtin ? item.name : `${item.name} (copy)`}, {copy: true});
+    const saved = await Library.save(this.#tab, {...item, id: null, name: item.builtin ? item.name : loc("KPE.Studio.CopyName", {name: item.name})}, {copy: true});
     State.select(this.#tab, saved.id);
     this.#draft[this.#tab] = null;
     this.#category[this.#tab] = "mine";
@@ -608,7 +614,8 @@ export class ParticleStudio extends WindowView(HandlebarsApplicationMixin(Applic
   static async #onDelete() {
     const item = this.#current();
     if ( !item || item.builtin ) return;
-    const ok = await DialogV2.confirm({window: {title: "Delete"}, content: `<p>Delete <strong>${foundry.utils.escapeHTML(item.name)}</strong>?</p>`});
+    const ok = await DialogV2.confirm({window: {title: loc("KPE.Common.Delete")},
+      content: `<p>${loc("KPE.Studio.DeleteText", {name: `<strong>${foundry.utils.escapeHTML(item.name)}</strong>`})}</p>`});
     if ( !ok ) return;
     await Library.delete(this.#tab, item.id);
     State.select(this.#tab, null);
@@ -655,7 +662,7 @@ export class ParticleStudio extends WindowView(HandlebarsApplicationMixin(Applic
 
   static async #onBake() {
     const path = await bake(this.#current("particles"));
-    ui.notifications.info(game.i18n.format("KPE.Info.Baked", {path}));
+    ui.notifications.info(loc("KPE.Info.Baked", {path}));
   }
 
   static async #onAttachEmitter() {

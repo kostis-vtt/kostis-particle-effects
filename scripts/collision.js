@@ -4,9 +4,10 @@
 // (obstacles.js). Pure functions: the studio, the manager and the map tool edit collision through these.
 
 import {cachedField, fieldContours, normalizeOutline, outlinePoints, outlineShape} from "./outline.js";
+import {localized} from "./i18n.js";
 
 /** What a line stops. */
-export const COLLISION_STOPS = {move: "Movement", sight: "Sight and light", all: "Movement, sight and light"};
+export const COLLISION_STOPS = localized({move: "KPE.Collision.Stops.Move", sight: "KPE.Collision.Stops.Sight", all: "KPE.Collision.Stops.All"});
 
 /** Most lines a particle has, and most points a line has. */
 export const COLLISION_LIMITS = {lines: 12, points: 64};

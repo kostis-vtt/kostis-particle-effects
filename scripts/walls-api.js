@@ -8,10 +8,10 @@ import {sceneWalls, sensesFor, wallsOf} from "./effect-walls.js";
 import {measureTrack, wallSegments} from "./wall-geometry.js";
 import {Library} from "./library.js";
 import {REPLACE, remember} from "./undo.js";
+import {loc} from "./i18n.js";
 
 // Paths come from Kostis's Actual Animator 1.3+
 const kaa = () => animatorApi(["track", "draw"]);
-const L = (key, data) => (data ? game.i18n.format(`KPE.Undo.${key}`, data) : game.i18n.localize(`KPE.Undo.${key}`));
 const sceneOf = scene => (typeof scene === "string" ? game.scenes.get(scene) : (scene ?? canvas.scene));
 
 function raw(scene, id) {
@@ -93,7 +93,7 @@ export const Walls = {
     });
     wall.id = id ?? foundry.utils.randomID(10);
     await write(scene, {[wall.id]: wall});
-    if ( record ) remember(L("CreateWall", {name: wall.name}), () => write(scene, {[wall.id]: DEL()}), scene);
+    if ( record ) remember(loc("KPE.Undo.CreateWall", {name: wall.name}), () => write(scene, {[wall.id]: DEL()}), scene);
     return wall;
   },
 
@@ -112,7 +112,7 @@ export const Walls = {
     const before = docs.map(w => ({_id: w.id, value: carried(w)}));
     const wall = await this.create({preset, source: {kind: "walls"}, ...(name ? {name} : {})}, {scene, record: false});
     await setCarried(scene, docs.map((w, order) => ({_id: w.id, value: {id: wall.id, order}})));
-    remember(L("ApplyWall", {name: wall.name, count: docs.length}), async () => {
+    remember(loc("KPE.Undo.ApplyWall", {name: wall.name, count: docs.length}), async () => {
       await setCarried(scene, before);
       await write(scene, {[wall.id]: DEL()});
     }, scene);
@@ -139,7 +139,7 @@ export const Walls = {
     if ( !docs.length ) return 0;
     const before = docs.map(w => ({_id: w.id, value: carried(w)}));
     await setCarried(scene, docs.map(w => ({_id: w.id, value: null})));
-    remember(L("UnapplyWall", {count: docs.length}), () => setCarried(scene, before), scene);
+    remember(loc("KPE.Undo.UnapplyWall", {count: docs.length}), () => setCarried(scene, before), scene);
     return docs.length;
   },
 
@@ -151,7 +151,7 @@ export const Walls = {
     const before = docs.map(w => ({_id: w.id, value: carried(w)}));
     const last = Math.max(-1, ...wallsOf(id, scene).map(w => Number(w.getFlag(MODULE_ID, FLAG_WALL_EFFECT).order) || 0));
     await setCarried(scene, docs.map((w, i) => ({_id: w.id, value: {id, order: last + 1 + i}})));
-    remember(L("ApplyWall", {name: raw(scene, id)?.name ?? "", count: docs.length}), () => setCarried(scene, before), scene);
+    remember(loc("KPE.Undo.ApplyWall", {name: raw(scene, id)?.name ?? "", count: docs.length}), () => setCarried(scene, before), scene);
     return docs.length;
   },
 
@@ -178,7 +178,7 @@ export const Walls = {
     })), {[NO_HISTORY]: true});
     const ids = (made ?? []).map(w => w.id);
     if ( record ) {
-      remember(L("BuildWall", {name: wall.name}), async () => {
+      remember(loc("KPE.Undo.BuildWall", {name: wall.name}), async () => {
         const live = ids.filter(id => scene.walls.has(id));
         if ( live.length ) await scene.deleteEmbeddedDocuments("Wall", live, {[NO_HISTORY]: true});
         await write(scene, {[wall.id]: DEL()});
@@ -204,13 +204,13 @@ export const Walls = {
       level: "level" in changes ? changes.level : curN.level});
     next.id = id;
     await write(scene, {[id]: REPLACE(next)});
-    remember(label ?? L("ChangeWall", {name: next.name}), () => write(scene, {[id]: REPLACE(cur)}), scene);
+    remember(label ?? loc("KPE.Undo.ChangeWall", {name: next.name}), () => write(scene, {[id]: REPLACE(cur)}), scene);
     return next;
   },
 
   /** Start a wall's reveal over (grow, train). */
   restart(id, {scene}={}) {
-    return this.update(id, {reveal: {start: game.time.serverTime}}, {scene, label: L("RestartWall")});
+    return this.update(id, {reveal: {start: game.time.serverTime}}, {scene, label: loc("KPE.Undo.RestartWall")});
   },
 
   /**
@@ -235,7 +235,7 @@ export const Walls = {
     if ( anim ) await api.deleteAnimation(animId, {scene});
     if ( withWalls && gone.length ) await scene.deleteEmbeddedDocuments("Wall", gone.map(w => w._id), {[NO_HISTORY]: true});
     else if ( carriers.length ) await setCarried(scene, carriers.map(w => ({_id: w.id, value: null})));
-    remember(L("RemoveWall", {name: cur.name ?? ""}), async () => {
+    remember(loc("KPE.Undo.RemoveWall", {name: cur.name ?? ""}), async () => {
       if ( anim && !api.getAnimation(animId, scene) ) await api.createAnimation(anim, {scene});
       await write(scene, {[id]: cur});
       const missing = gone.filter(w => !scene.walls.has(w._id));
@@ -274,7 +274,7 @@ export const Walls = {
     const anim = await api.createAnimation({name: preset.name, color: preset.look.palette[2], tokens: [], steps: []}, {scene});
     if ( !anim ) return null;
     const wall = await this.create({preset, source: {animId: anim.id}}, {scene, record: false});
-    remember(L("CreateWall", {name: wall.name}), async () => {
+    remember(loc("KPE.Undo.CreateWall", {name: wall.name}), async () => {
       await write(scene, {[wall.id]: DEL()});
       if ( api.getAnimation(anim.id, scene) ) await api.deleteAnimation(anim.id, {scene});
     }, scene);

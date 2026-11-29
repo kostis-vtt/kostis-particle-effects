@@ -1,28 +1,28 @@
 {{!-- A particle's collision lines, shared by the studio and the manager. Context: c (CollisionControls#context) --}}
 <div class="kpe-mold">
   {{#if c.toggle}}
-  <button type="button" class="kfp-btn kfp-small {{#if c.active}}kpe-on{{/if}}" data-action="colToggle" data-tooltip="{{#if c.active}}Back to the outline's points{{else}}Show the collision lines on the preview, to draw and change them{{/if}}"><i class="fa-solid fa-road-barrier" inert></i> Collision lines</button>
+  <button type="button" class="kfp-btn kfp-small {{#if c.active}}kpe-on{{/if}}" data-action="colToggle" data-tooltip="{{#if c.active}}{{localize "KPE.Collision.BackToOutline"}}{{else}}{{localize "KPE.Collision.ShowLinesTip"}}{{/if}}"><i class="fa-solid fa-road-barrier" inert></i> {{localize "KPE.Collision.Lines"}}</button>
   {{/if}}
   {{#if c.drawing}}
-  <button type="button" class="kfp-btn kfp-small kfp-primary" data-action="colFinish" data-closed="0" data-tooltip="End the line here (or double-click, or right-click)"><i class="fa-solid fa-check" inert></i> Finish the line</button>
-  <button type="button" class="kfp-btn kfp-small" data-action="colFinish" data-closed="1" data-tooltip="Join its end to its start (or click its first point)"><i class="fa-solid fa-circle-notch" inert></i> Close it into a ring</button>
+  <button type="button" class="kfp-btn kfp-small kfp-primary" data-action="colFinish" data-closed="0" data-tooltip="{{localize "KPE.Collision.FinishTip"}}"><i class="fa-solid fa-check" inert></i> {{localize "KPE.Collision.Finish"}}</button>
+  <button type="button" class="kfp-btn kfp-small" data-action="colFinish" data-closed="1" data-tooltip="{{localize "KPE.Collision.CloseRingTip"}}"><i class="fa-solid fa-circle-notch" inert></i> {{localize "KPE.Collision.CloseRing"}}</button>
   {{else}}
-  <button type="button" class="kfp-btn kfp-small" data-action="colDraw" {{#unless c.canAdd}}disabled{{/unless}} data-tooltip="Click points on the preview; click the first one to close it into a ring"><i class="fa-solid fa-pen-nib" inert></i> Draw a line</button>
-  <button type="button" class="kfp-btn kfp-small" data-action="colEdge" {{#unless c.canAdd}}disabled{{/unless}} data-tooltip="A ring round the edge of its body (cut away what shouldn't stop anything: right-click a line between its points)"><i class="fa-regular fa-circle" inert></i> Round its body</button>
-  <button type="button" class="kfp-btn kfp-small" data-action="colOutline" {{#unless c.canAdd}}disabled{{/unless}} data-tooltip="A ring along its outline, where its look ends"><i class="fa-solid fa-draw-polygon" inert></i> Along its outline</button>
-  <button type="button" class="kfp-btn kfp-small kfp-danger" data-action="colClear" {{#unless c.lines.length}}disabled{{/unless}} data-tooltip="Remove every line: everything passes through it"><i class="fa-solid fa-eraser" inert></i> Clear</button>
+  <button type="button" class="kfp-btn kfp-small" data-action="colDraw" {{#unless c.canAdd}}disabled{{/unless}} data-tooltip="{{localize "KPE.Collision.DrawTip"}}"><i class="fa-solid fa-pen-nib" inert></i> {{localize "KPE.Collision.Draw"}}</button>
+  <button type="button" class="kfp-btn kfp-small" data-action="colEdge" {{#unless c.canAdd}}disabled{{/unless}} data-tooltip="{{localize "KPE.Collision.EdgeTip"}}"><i class="fa-regular fa-circle" inert></i> {{localize "KPE.Collision.Edge"}}</button>
+  <button type="button" class="kfp-btn kfp-small" data-action="colOutline" {{#unless c.canAdd}}disabled{{/unless}} data-tooltip="{{localize "KPE.Collision.AlongOutlineTip"}}"><i class="fa-solid fa-draw-polygon" inert></i> {{localize "KPE.Collision.AlongOutline"}}</button>
+  <button type="button" class="kfp-btn kfp-small kfp-danger" data-action="colClear" {{#unless c.lines.length}}disabled{{/unless}} data-tooltip="{{localize "KPE.Collision.ClearTip"}}"><i class="fa-solid fa-eraser" inert></i> {{localize "KPE.Collision.Clear"}}</button>
   {{/if}}
 </div>
 {{#if c.active}}
-<p class="kfp-hint">Drag a point or a whole line. Double-click a line to add a point, right-click a point to remove it, right-click a line between two points to cut it there (a ring opens into an arc). The lines move, turn and grow with the particle.</p>
+<p class="kfp-hint">{{localize "KPE.Collision.EditHint"}}</p>
 {{/if}}
 {{#each c.lines}}
 <div class="kpe-col-row {{#if selected}}selected{{/if}}">
-  <span class="kpe-col-name"><i class="fa-solid {{#if closed}}fa-circle-notch{{else}}fa-minus{{/if}}" inert></i> Line {{n}} <span class="kfp-muted">· {{count}} points{{#if closed}}, a ring{{/if}}</span></span>
-  <select name="col.stops.{{i}}" data-tooltip="What it stops">{{#each stops}}<option value="{{value}}" {{#if selected}}selected{{/if}}>{{label}}</option>{{/each}}</select>
-  <button type="button" class="kfp-icon-btn" data-action="colClose" data-line="{{i}}" data-tooltip="{{#if closed}}Open the ring (between its last and first points){{else}}Close it into a ring{{/if}}"><i class="fa-solid {{#if closed}}fa-scissors{{else}}fa-circle-notch{{/if}}" inert></i></button>
-  <button type="button" class="kfp-icon-btn kfp-danger" data-action="colRemove" data-line="{{i}}" data-tooltip="Remove this line"><i class="fa-solid fa-trash" inert></i></button>
+  <span class="kpe-col-name"><i class="fa-solid {{#if closed}}fa-circle-notch{{else}}fa-minus{{/if}}" inert></i> {{localize "KPE.Collision.Line" n=n}} <span class="kfp-muted">· {{#if closed}}{{localize "KPE.Collision.PointsRing" count=count}}{{else}}{{localize "KPE.Collision.Points" count=count}}{{/if}}</span></span>
+  <select name="col.stops.{{i}}" data-tooltip="{{localize "KPE.Collision.StopsTip"}}">{{#each stops}}<option value="{{value}}" {{#if selected}}selected{{/if}}>{{label}}</option>{{/each}}</select>
+  <button type="button" class="kfp-icon-btn" data-action="colClose" data-line="{{i}}" data-tooltip="{{#if closed}}{{localize "KPE.Collision.OpenRingTip"}}{{else}}{{localize "KPE.Collision.CloseRing"}}{{/if}}"><i class="fa-solid {{#if closed}}fa-scissors{{else}}fa-circle-notch{{/if}}" inert></i></button>
+  <button type="button" class="kfp-icon-btn kfp-danger" data-action="colRemove" data-line="{{i}}" data-tooltip="{{localize "KPE.Collision.RemoveLine"}}"><i class="fa-solid fa-trash" inert></i></button>
 </div>
 {{else}}
-<p class="kfp-hint">No collision lines: everything passes through it.</p>
+<p class="kfp-hint">{{localize "KPE.Collision.None"}}</p>
 {{/each}}

@@ -3,14 +3,15 @@
 // token: Foundry itself then decides who can move, change or delete each of them.
 
 import {FLAG_PARTICLE, MODULE_ID, NO_HISTORY} from "./const.js";
+import {localized} from "./i18n.js";
 
 export const SETTING_ACTOR = "particleActor";
 
 /** How a particle is controlled. */
-export const CONTROL_MODES = {gm: "Only the GM", players: "These players", all: "Everyone"};
+export const CONTROL_MODES = localized({gm: "KPE.Control.Mode.GM", players: "KPE.Control.Mode.Players", all: "KPE.Control.Mode.All"});
 
 /** Who controls the particles an effect makes. */
-export const EFFECT_OWNERS = {caster: "Whoever controls the caster", gm: "Only the GM", all: "Everyone"};
+export const EFFECT_OWNERS = localized({caster: "KPE.Control.Owners.Caster", gm: "KPE.Control.Mode.GM", all: "KPE.Control.Mode.All"});
 
 const LEVELS = () => CONST.DOCUMENT_OWNERSHIP_LEVELS;
 const players = () => game.users.filter(u => !u.isGM);

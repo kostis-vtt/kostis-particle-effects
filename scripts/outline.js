@@ -5,6 +5,7 @@
 // tool all edit outlines through these.
 
 import {simplifyFlat} from "./wall-geometry.js";
+import {localized} from "./i18n.js";
 
 /** Fewest and most nodes an outline may have. */
 export const OUTLINE_NODES = {min: 3, max: 48};
@@ -66,33 +67,33 @@ function rng(seed) {
 }
 
 /** Outlines to start molding from. */
-export const OUTLINE_SHAPES = {
+export const OUTLINE_SHAPES = localized({
   // (Molding starts from this circle: as big as the plain look, its points just inside the square)
-  circle: {label: "Circle", make: () => ring(8, 0.97, {smooth: 1})},
-  oval: {label: "Oval", make: () => ring(8, 0.95, {smooth: 1, ry: 0.6})},
-  square: {label: "Square", make: () => [node(-0.9, -0.9), node(0.9, -0.9), node(0.9, 0.9), node(-0.9, 0.9)]},
-  wide: {label: "Wide rectangle", make: () => [node(-0.95, -0.55), node(0.95, -0.55), node(0.95, 0.55), node(-0.95, 0.55)]},
-  diamond: {label: "Diamond", make: () => ring(4, 0.96)},
-  triangle: {label: "Triangle", make: () => ring(3, 0.96)},
-  hexagon: {label: "Hexagon", make: () => ring(6, 0.95, {start: 0})},
-  octagon: {label: "Octagon", make: () => ring(8, 0.95, {start: Math.PI / 8})},
-  star: {label: "Star", make: () => Array.from({length: 10}, (_, i) => {
+  circle: {label: "KPE.Outline.Shape.Circle", make: () => ring(8, 0.97, {smooth: 1})},
+  oval: {label: "KPE.Outline.Shape.Oval", make: () => ring(8, 0.95, {smooth: 1, ry: 0.6})},
+  square: {label: "KPE.Outline.Shape.Square", make: () => [node(-0.9, -0.9), node(0.9, -0.9), node(0.9, 0.9), node(-0.9, 0.9)]},
+  wide: {label: "KPE.Outline.Shape.Wide", make: () => [node(-0.95, -0.55), node(0.95, -0.55), node(0.95, 0.55), node(-0.95, 0.55)]},
+  diamond: {label: "KPE.Outline.Shape.Diamond", make: () => ring(4, 0.96)},
+  triangle: {label: "KPE.Outline.Shape.Triangle", make: () => ring(3, 0.96)},
+  hexagon: {label: "KPE.Outline.Shape.Hexagon", make: () => ring(6, 0.95, {start: 0})},
+  octagon: {label: "KPE.Outline.Shape.Octagon", make: () => ring(8, 0.95, {start: Math.PI / 8})},
+  star: {label: "KPE.Outline.Shape.Star", make: () => Array.from({length: 10}, (_, i) => {
     const a = (-Math.PI / 2) + ((Math.PI * i) / 5);
     const r = i % 2 ? 0.42 : 0.96;
     return node(Math.cos(a) * r, Math.sin(a) * r);
   })},
-  heart: {label: "Heart", make: () => [node(0, -0.4), node(0.45, -0.86, 1), node(0.9, -0.4, 1), node(0.55, 0.32, 1), node(0, 0.92),
+  heart: {label: "KPE.Outline.Shape.Heart", make: () => [node(0, -0.4), node(0.45, -0.86, 1), node(0.9, -0.4, 1), node(0.55, 0.32, 1), node(0, 0.92),
     node(-0.55, 0.32, 1), node(-0.9, -0.4, 1), node(-0.45, -0.86, 1)]},
-  drop: {label: "Drop", make: () => [node(0, -0.96), node(0.55, 0.05, 1), node(0.5, 0.62, 1), node(0, 0.9, 1), node(-0.5, 0.62, 1),
+  drop: {label: "KPE.Outline.Shape.Drop", make: () => [node(0, -0.96), node(0.55, 0.05, 1), node(0.5, 0.62, 1), node(0, 0.9, 1), node(-0.5, 0.62, 1),
     node(-0.55, 0.05, 1)]},
-  shield: {label: "Shield", make: () => [node(-0.85, -0.85), node(0.85, -0.85), node(0.8, 0.05, 1), node(0, 0.95), node(-0.8, 0.05, 1)]},
-  arch: {label: "Arch (doorway)", make: () => [node(-0.7, 0.95), node(0.7, 0.95), node(0.7, -0.15, 1), node(0.5, -0.75, 1), node(0, -0.95, 1),
+  shield: {label: "KPE.Outline.Shape.Shield", make: () => [node(-0.85, -0.85), node(0.85, -0.85), node(0.8, 0.05, 1), node(0, 0.95), node(-0.8, 0.05, 1)]},
+  arch: {label: "KPE.Outline.Shape.Arch", make: () => [node(-0.7, 0.95), node(0.7, 0.95), node(0.7, -0.15, 1), node(0.5, -0.75, 1), node(0, -0.95, 1),
     node(-0.5, -0.75, 1), node(-0.7, -0.15, 1)]},
-  half: {label: "Half circle", make: () => centred(arc(0, 0, 0.96, 180, 360, 7))},
-  band: {label: "Arch band (a ring cut in half)", make: () => centred([...arc(0, 0, 0.96, 180, 360, 7), ...arc(0, 0, 0.56, 360, 180, 7)])},
-  crescent: {label: "Crescent", make: () => centred([...arc(0, 0, 0.96, 54.9, 305.1, 9),
+  half: {label: "KPE.Outline.Shape.Half", make: () => centred(arc(0, 0, 0.96, 180, 360, 7))},
+  band: {label: "KPE.Outline.Shape.Band", make: () => centred([...arc(0, 0, 0.96, 180, 360, 7), ...arc(0, 0, 0.56, 360, 180, 7)])},
+  crescent: {label: "KPE.Outline.Shape.Crescent", make: () => centred([...arc(0, 0, 0.96, 54.9, 305.1, 9),
     ...arc(0.4, 0, 0.8, -79, -281, 7, {ends: false}).slice(1, -1)])},
-  blob:{label: "Random blob", make: ({seed=Date.now()}={}) => {
+  blob:{label: "KPE.Outline.Shape.Blob", make: ({seed=Date.now()}={}) => {
     const r = rng(seed);
     const n = 6 + Math.floor(r() * 3);
     return Array.from({length: n}, (_, i) => {
@@ -101,7 +102,7 @@ export const OUTLINE_SHAPES = {
       return node(Math.cos(a) * d, Math.sin(a) * d, 1);
     });
   }}
-};
+});
 
 /** A new outline of one of the shapes above. */
 export function outlineShape(name, options) {

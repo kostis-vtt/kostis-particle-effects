@@ -4,6 +4,7 @@
 
 import {onThisLevel} from "./levels.js";
 import {MODULE_ID} from "./const.js";
+import {loc} from "./i18n.js";
 
 export const SETTING_SNAP = "snap";
 
@@ -27,8 +28,7 @@ export function setSnap(on) {
 
 /** The guide's switch for it. */
 export function snapOption() {
-  return {label: "Snap to walls and the grid", checked: snapOn(), onChange: on => setSnap(on),
-    hint: "Points jump to the nearest wall end, door edge or grid point when close to one. Hold Shift to do the opposite for a moment."};
+  return {label: loc("KPE.Snap.Label"), checked: snapOn(), onChange: on => setSnap(on), hint: loc("KPE.Snap.Hint")};
 }
 
 /**

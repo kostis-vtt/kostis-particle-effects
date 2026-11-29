@@ -5,6 +5,7 @@
 
 import {HUB_ID} from "./const.js";
 import {selectedTokens} from "./selection.js";
+import {localized} from "./i18n.js";
 
 /* -------------------------------------------- */
 /*  Out of the way while you work on the map    */
@@ -41,11 +42,11 @@ export const WINDOW_KEY = "kpe-window";
 const VIEW_STORE = "kpe-window-view";
 
 /** The views of the Particle Effects window. */
-export const VIEWS = {
-  library: {label: "Studio", icon: "fa-solid fa-wand-sparkles", hint: "Every look, emitter, effect and wall style: make and change them, and drag them onto the map"},
-  scene: {label: "Scene particles", icon: "fa-solid fa-list-check", hint: "Every particle on this scene (and tokens wearing auras or emitters): change them"},
-  walls: {label: "Effect walls", icon: "fa-solid fa-road-barrier", hint: "Every effect wall on this scene: draw new ones, change them", gm: true}
-};
+export const VIEWS = localized({
+  library: {label: "KPE.View.Library", icon: "fa-solid fa-wand-sparkles", hint: "KPE.View.LibraryHint"},
+  scene: {label: "KPE.View.Scene", icon: "fa-solid fa-list-check", hint: "KPE.View.SceneHint"},
+  walls: {label: "KPE.View.Walls", icon: "fa-solid fa-road-barrier", hint: "KPE.View.WallsHint", gm: true}
+});
 
 /** The app of each view (registered by the apps themselves). */
 const viewApps = new Map();
@@ -358,12 +359,12 @@ export const WindowView = Base => class extends Base {
 /* -------------------------------------------- */
 
 /** The look's settings, in the groups both editors show them in. */
-export const LOOK_GROUPS = [
-  {label: "Body", keys: ["size", "shape"]},
-  {label: "Pattern", keys: ["scale", "detail", "warp", "veins"]},
-  {label: "Motion", keys: ["swirl", "spin", "pulse", "pulseRate"]},
-  {label: "Light", keys: ["glow", "core", "rim", "sparkle", "alpha"]}
-];
+export const LOOK_GROUPS = localized([
+  {label: "KPE.LookGroup.Body", keys: ["size", "shape"]},
+  {label: "KPE.LookGroup.Pattern", keys: ["scale", "detail", "warp", "veins"]},
+  {label: "KPE.LookGroup.Motion", keys: ["swirl", "spin", "pulse", "pulseRate"]},
+  {label: "KPE.LookGroup.Light", keys: ["glow", "core", "rim", "sparkle", "alpha"]}
+]);
 
 /** A record's entries as select options ({key: label} or {key: {label}}). */
 export const selectOptions = (record, value) => Object.entries(record).map(([k, v]) => ({value: k, label: v.label ?? v, selected: k === value}));

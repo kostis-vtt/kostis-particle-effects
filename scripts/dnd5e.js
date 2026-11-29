@@ -6,6 +6,7 @@ import {MODULE_ID} from "./const.js";
 import {Library} from "./library.js";
 import {effectNeedsTargets} from "./caster.js";
 import {PERM, can} from "./perms.js";
+import {loc} from "./i18n.js";
 
 export const SETTING_CAST_ON_USE = "castOnUse";
 
@@ -77,17 +78,16 @@ export function addItemSheetField(app, element) {
   const choice = item.getFlag(MODULE_ID, FLAG_ITEM_EFFECT) ?? "auto";
   const named = namedLike(item);
   const options = [
-    `<option value="auto" ${choice === "auto" ? "selected" : ""}>${esc(named ? `Automatic: “${named.name}” (same name)` : "Automatic: none has this name")}</option>`,
-    `<option value="none" ${choice === "none" ? "selected" : ""}>None</option>`,
+    `<option value="auto" ${choice === "auto" ? "selected" : ""}>${esc(named ? loc("KPE.Dnd5e.AutoNamed", {name: named.name}) : loc("KPE.Dnd5e.AutoNone"))}</option>`,
+    `<option value="none" ${choice === "none" ? "selected" : ""}>${esc(loc("KPE.Common.None"))}</option>`,
     ...Library.all("effects").map(e => `<option value="${esc(e.id)}" ${e.id === choice ? "selected" : ""}>${esc(e.name)}${e.builtin ? "" : " ★"}</option>`)
   ];
   const field = document.createElement("fieldset");
   field.className = "kpe-item-effect";
-  field.innerHTML = `<legend>Particle effect</legend>
-    <div class="form-group"><label>When used, play</label>
+  field.innerHTML = `<legend>${esc(loc("KPE.Dnd5e.Legend"))}</legend>
+    <div class="form-group"><label>${esc(loc("KPE.Dnd5e.Label"))}</label>
       <div class="form-fields"><select data-kpe-item-effect>${options.join("")}</select></div>
-      <p class="hint">Kostis's Particle Effects: the effect played when this item is used, from its owner's token at your
-      targets (or on the area it places). Automatic plays the effect with the same name as the item.</p></div>`;
+      <p class="hint">${esc(loc("KPE.Dnd5e.Hint"))}</p></div>`;
   field.querySelector("select").addEventListener("change", async event => {
     event.stopPropagation();
     const v = event.target.value;

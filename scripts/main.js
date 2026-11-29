@@ -31,11 +31,10 @@ import {SETTING_PLACE_SNAP} from "./tools.js";
 import {PERM, assertCan, can, canAny, registerPermissions} from "./perms.js";
 import {SETTING_CALM, prefersCalm} from "./calm.js";
 import {onHotbarDrop} from "./share.js";
+import {loc, localized} from "./i18n.js";
 
 /** Resolve token references (tokens, documents, ids) on the viewed scene. */
 const docsOf = tokens => tokenDocs(tokens);
-
-const L = (key, data) => (data ? game.i18n.format(`KPE.Undo.${key}`, data) : game.i18n.localize(`KPE.Undo.${key}`));
 
 /** Change tokens' flags (only those this user may change), recording an undo step. */
 async function changeTokens(docs, changesFor, label) {
@@ -82,7 +81,7 @@ const api = {
   spawn: async (preset, points, options={}) => {
     const scene = options.sceneId ? game.scenes.get(options.sceneId) : canvas.scene;
     const ids = await ParticleTokens.spawn(preset, {...options, centers: Array.isArray(points) ? points : [points]});
-    if ( ids?.length ) remember(L("Place", {count: ids.length}), () => ParticleTokens.despawn(ids, {sceneId: scene?.id}), scene);
+    if ( ids?.length ) remember(loc("KPE.Undo.Place", {count: ids.length}), () => ParticleTokens.despawn(ids, {sceneId: scene?.id}), scene);
     return ids;
   },
 
@@ -93,7 +92,7 @@ const api = {
    */
   use: (tab, ref) => {
     const item = Library.get(tab, ref);
-    if ( !item ) return ui.notifications.warn(game.i18n.format("KPE.Share.Missing", {name: ref}));
+    if ( !item ) return ui.notifications.warn(loc("KPE.Share.Missing", {name: ref}));
     const tool = {particles: "kpePlace", emitters: "kpeEmitter", walls: "kpeWallShape", effects: "kpeCast"}[tab];
     if ( tab === "walls" ) return game.user.isGM ? WallShapeTool.start(item.id, "points") : null;
     State.select(tab, item.id);
@@ -106,7 +105,7 @@ const api = {
     const docs = tokens ? docsOf(tokens) : scene?.tokens.filter(t => t.getFlag(MODULE_ID, FLAG_PARTICLE)) ?? [];
     const saved = copies(docs.filter(d => d.getFlag(MODULE_ID, FLAG_PARTICLE)));
     const n = await ParticleTokens.despawn(docs.map(d => d.id));
-    if ( n && saved.length ) remember(L("Remove", {count: saved.length}), () => recreate(scene, saved), scene);
+    if ( n && saved.length ) remember(loc("KPE.Undo.Remove", {count: saved.length}), () => recreate(scene, saved), scene);
     return n;
   },
 
@@ -119,7 +118,7 @@ const api = {
     const res = await Caster.cast(effect, options);
     if ( res?.tokens?.length ) {
       const name = Library.get("effects", effect)?.name ?? "";
-      remember(L("Cast", {name}), () => ParticleTokens.despawn(res.tokens, {sceneId: scene.id}), scene);
+      remember(loc("KPE.Undo.Cast", {name}), () => ParticleTokens.despawn(res.tokens, {sceneId: scene.id}), scene);
     }
     return res;
   },
@@ -130,22 +129,22 @@ const api = {
     if ( !p ) return null;
     const key = id ?? foundry.utils.randomID(8);
     await changeTokens(docsOf(tokens), () => ({flags: {[MODULE_ID]: {[FLAG_AURAS]: {[key]: {preset: p, scale, below, alpha, spin}}}}}),
-      L("AddAura", {name: p.name}));
+      loc("KPE.Undo.AddAura", {name: p.name}));
     return key;
   },
   removeAuras: (tokens, id) => changeTokens(docsOf(tokens),
-    () => ({flags: {[MODULE_ID]: id ? {[FLAG_AURAS]: {[id]: DEL()}} : {[FLAG_AURAS]: DEL()}}}), L("RemoveAuras")),
+    () => ({flags: {[MODULE_ID]: id ? {[FLAG_AURAS]: {[id]: DEL()}} : {[FLAG_AURAS]: DEL()}}}), loc("KPE.Undo.RemoveAuras")),
 
   /** Attach an emitter to tokens (it follows them, animator motion included). Returns the emitter id. */
   addEmitter: async (tokens, emitter, {id}={}) => {
     const e = Library.get("emitters", emitter);
     if ( !e ) return null;
     const key = id ?? foundry.utils.randomID(8);
-    await changeTokens(docsOf(tokens), () => ({flags: {[MODULE_ID]: {[FLAG_EMITTERS]: {[key]: {emitter: e}}}}}), L("AddEmitter", {name: e.name}));
+    await changeTokens(docsOf(tokens), () => ({flags: {[MODULE_ID]: {[FLAG_EMITTERS]: {[key]: {emitter: e}}}}}), loc("KPE.Undo.AddEmitter", {name: e.name}));
     return key;
   },
   removeEmitters: (tokens, id) => changeTokens(docsOf(tokens),
-    () => ({flags: {[MODULE_ID]: id ? {[FLAG_EMITTERS]: {[id]: DEL()}} : {[FLAG_EMITTERS]: DEL()}}}), L("RemoveEmitters")),
+    () => ({flags: {[MODULE_ID]: id ? {[FLAG_EMITTERS]: {[id]: DEL()}} : {[FLAG_EMITTERS]: DEL()}}}), loc("KPE.Undo.RemoveEmitters")),
 
   /** A fixed emitter on the scene (GM). */
   placeEmitter: async (point, emitter, {elevation=0, scene}={}) => {
@@ -154,7 +153,7 @@ const api = {
     if ( !e || !scene ) return null;
     const id = foundry.utils.randomID(8);
     await scene.update({flags: {[MODULE_ID]: {[FLAG_EMITTERS]: {[id]: {emitter: e, x: point.x, y: point.y, elevation}}}}}, {render: false});
-    remember(L("PlaceEmitter", {name: e.name}), () => scene.update({flags: {[MODULE_ID]: {[FLAG_EMITTERS]: {[id]: DEL()}}}}, {render: false}), scene);
+    remember(loc("KPE.Undo.PlaceEmitter", {name: e.name}), () => scene.update({flags: {[MODULE_ID]: {[FLAG_EMITTERS]: {[id]: DEL()}}}}, {render: false}), scene);
     return id;
   },
   removeSceneEmitter: async (id, {scene}={}) => {
@@ -162,7 +161,7 @@ const api = {
     const saved = foundry.utils.deepClone(scene?.getFlag(MODULE_ID, FLAG_EMITTERS)?.[id]);
     if ( !saved ) return;
     await scene.update({flags: {[MODULE_ID]: {[FLAG_EMITTERS]: {[id]: DEL()}}}}, {render: false});
-    remember(L("RemoveEmitter"), () => scene.update({flags: {[MODULE_ID]: {[FLAG_EMITTERS]: {[id]: saved}}}}, {render: false}), scene);
+    remember(loc("KPE.Undo.RemoveEmitter"), () => scene.update({flags: {[MODULE_ID]: {[FLAG_EMITTERS]: {[id]: saved}}}}, {render: false}), scene);
   },
 
   /** Play a one-off burst at a point for everyone. */
@@ -173,8 +172,8 @@ const api = {
     scene ??= canvas.scene;
     if ( !scene ) return;
     if ( confirm ) {
-      const ok = await foundry.applications.api.DialogV2.confirm({window: {title: "Clear particle effects"},
-        content: "<p>Remove every particle token, aura and emitter from this scene?</p>"});
+      const ok = await foundry.applications.api.DialogV2.confirm({window: {title: loc("KPE.Undo.Clear")},
+        content: `<p>${loc("KPE.Dialog.ClearScene")}</p>`});
       if ( !ok ) return;
     }
     const particles = scene.tokens.filter(t => t.getFlag(MODULE_ID, FLAG_PARTICLE));
@@ -189,7 +188,7 @@ const api = {
     }
     if ( savedEmitters ) await scene.update({flags: {[MODULE_ID]: {[FLAG_EMITTERS]: DEL()}}}, {render: false});
     if ( particles.length || decorated.length || savedEmitters ) {
-      remember(L("Clear"), async () => {
+      remember(loc("KPE.Undo.Clear"), async () => {
         await recreate(scene, savedParticles);
         await restore(scene, savedDecor);
         if ( savedEmitters ) await scene.update({flags: {[MODULE_ID]: {[FLAG_EMITTERS]: REPLACE(savedEmitters)}}}, {render: false});
@@ -287,12 +286,12 @@ Hooks.once("kostisFlyingPaths.register", kfp => {
     open: () => showView("library"),
     // (Players only while they may cast: otherwise there is nothing they can do in it)
     canOpen: () => canAny(),
-    actions: [
-      {label: "Scene particles", icon: "fa-solid fa-list-check", run: () => showView("scene")},
-      {label: "Effect walls", icon: "fa-solid fa-road-barrier", visible: () => game.user.isGM, run: () => showView("walls")},
-      {label: "Effects", icon: "fa-solid fa-wand-magic-sparkles", run: () => showView("library", {tab: "effects"})},
-      {label: "Emitters", icon: "fa-solid fa-fire-flame-curved", run: () => showView("library", {tab: "emitters"})}
-    ]
+    actions: localized([
+      {label: "KPE.View.Scene", icon: "fa-solid fa-list-check", run: () => showView("scene")},
+      {label: "KPE.View.Walls", icon: "fa-solid fa-road-barrier", visible: () => game.user.isGM, run: () => showView("walls")},
+      {label: "KPE.Common.Effects", icon: "fa-solid fa-wand-magic-sparkles", run: () => showView("library", {tab: "effects"})},
+      {label: "KPE.Common.Emitters", icon: "fa-solid fa-fire-flame-curved", run: () => showView("library", {tab: "emitters"})}
+    ])
   });
   registerTools(kfp);
 
@@ -327,7 +326,7 @@ Hooks.once("kostisFlyingPaths.register", kfp => {
     check(user, PERM.cast);
     const scene = playerScene(payload?.sceneId, user);
     const caster = payload.casterId ? scene.tokens.get(payload.casterId) : null;
-    if ( caster && !user.isGM && !caster.testUserPermission(user, "OWNER") ) throw new Error("You can only cast from your own tokens");
+    if ( caster && !user.isGM && !caster.testUserPermission(user, "OWNER") ) throw new Error(loc("KPE.Error.OwnTokens"));
     return Caster.castLocal(playerCast(payload, user), user);
   });
   kfp.relay.register(`${MODULE_ID}.bake`, ({preset}, user) => {
@@ -375,7 +374,7 @@ Hooks.on("renderTokenHUD", (hud, html) => {
   const btn = document.createElement("button");
   btn.type = "button";
   btn.className = "control-icon kpe-hud-btn";
-  btn.dataset.tooltip = game.i18n.localize("KPE.Hud.Open");
+  btn.dataset.tooltip = loc("KPE.Hud.Open");
   btn.innerHTML = '<i class="fa-solid fa-wand-sparkles" inert></i>';
   btn.addEventListener("click", event => {
     event.preventDefault();

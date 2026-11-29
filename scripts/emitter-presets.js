@@ -1,32 +1,36 @@
 // Emitter presets: streams of short-lived particles (sparks, embers, dust, mist, fireflies, bursts) rendered by
 // Foundry's ParticleGenerator. Purely visual and client-side; they follow tokens exactly, including animator motion.
 
-export const EMITTER_FIELDS = {
-  rate: {label: "Particles per second", min: 0, max: 200, step: 1},
-  count: {label: "Most at once", min: 1, max: 600, step: 1},
-  burst: {label: "Burst size", min: 0, max: 300, step: 1},
-  lifeMin: {label: "Lifetime from (s)", min: 0.05, max: 10, step: 0.05},
-  lifeMax: {label: "Lifetime to (s)", min: 0.05, max: 10, step: 0.05},
-  speedMin: {label: "Speed from (sq/s)", min: 0, max: 20, step: 0.05},
-  speedMax: {label: "Speed to (sq/s)", min: 0, max: 20, step: 0.05},
-  angle: {label: "Direction (°)", min: -180, max: 180, step: 1},
-  spread: {label: "Spread (°)", min: 0, max: 360, step: 1},
-  gravity: {label: "Gravity (sq/s²)", min: -10, max: 10, step: 0.05},
-  radius: {label: "Area radius (sq)", min: 0, max: 50, step: 0.05},
-  sizeMin: {label: "Size from (sq)", min: 0.01, max: 3, step: 0.01},
-  sizeMax: {label: "Size to (sq)", min: 0.01, max: 3, step: 0.01},
-  grow: {label: "Grow over life (×)", min: 0, max: 4, step: 0.05},
-  alphaMin: {label: "Opacity from", min: 0, max: 1, step: 0.01},
-  alphaMax: {label: "Opacity to", min: 0, max: 1, step: 0.01},
-  fadeIn: {label: "Fade in (of life)", min: 0, max: 0.9, step: 0.01},
-  fadeOut: {label: "Fade out (of life)", min: 0, max: 0.95, step: 0.01},
-  spin: {label: "Spin (°/s)", min: 0, max: 1440, step: 5},
-  orbitSpeed: {label: "Orbit speed (°/s)", min: 0, max: 720, step: 5}
-};
+import {loc, localized} from "./i18n.js";
 
-export const AREAS = {point: "A point", circle: "Inside a circle", ring: "On a ring", token: "Over the token"};
-export const BEHAVIORS = {drift: "Drift away", orbit: "Orbit the source", follow: "Stick to the source"};
-export const BLENDS = {add: "Glow (additive)", screen: "Soft light (screen)", normal: "Normal"};
+export const EMITTER_FIELDS = localized({
+  rate: {label: "KPE.Emitter.Field.Rate", min: 0, max: 200, step: 1},
+  count: {label: "KPE.Emitter.Field.Count", min: 1, max: 600, step: 1},
+  burst: {label: "KPE.Emitter.Field.Burst", min: 0, max: 300, step: 1},
+  lifeMin: {label: "KPE.Emitter.Field.LifeMin", min: 0.05, max: 10, step: 0.05},
+  lifeMax: {label: "KPE.Emitter.Field.LifeMax", min: 0.05, max: 10, step: 0.05},
+  speedMin: {label: "KPE.Emitter.Field.SpeedMin", min: 0, max: 20, step: 0.05},
+  speedMax: {label: "KPE.Emitter.Field.SpeedMax", min: 0, max: 20, step: 0.05},
+  angle: {label: "KPE.Emitter.Field.Angle", min: -180, max: 180, step: 1},
+  spread: {label: "KPE.Emitter.Field.Spread", min: 0, max: 360, step: 1},
+  gravity: {label: "KPE.Emitter.Field.Gravity", min: -10, max: 10, step: 0.05},
+  radius: {label: "KPE.Emitter.Field.Radius", min: 0, max: 50, step: 0.05},
+  sizeMin: {label: "KPE.Emitter.Field.SizeMin", min: 0.01, max: 3, step: 0.01},
+  sizeMax: {label: "KPE.Emitter.Field.SizeMax", min: 0.01, max: 3, step: 0.01},
+  grow: {label: "KPE.Emitter.Field.Grow", min: 0, max: 4, step: 0.05},
+  alphaMin: {label: "KPE.Emitter.Field.AlphaMin", min: 0, max: 1, step: 0.01},
+  alphaMax: {label: "KPE.Emitter.Field.AlphaMax", min: 0, max: 1, step: 0.01},
+  fadeIn: {label: "KPE.Emitter.Field.FadeIn", min: 0, max: 0.9, step: 0.01},
+  fadeOut: {label: "KPE.Emitter.Field.FadeOut", min: 0, max: 0.95, step: 0.01},
+  spin: {label: "KPE.Emitter.Field.Spin", min: 0, max: 1440, step: 5},
+  orbitSpeed: {label: "KPE.Emitter.Field.OrbitSpeed", min: 0, max: 720, step: 5}
+});
+
+export const AREAS = localized({point: "KPE.Emitter.Area.Point", circle: "KPE.Emitter.Area.Circle", ring: "KPE.Emitter.Area.Ring",
+  token: "KPE.Emitter.Area.Token"});
+export const BEHAVIORS = localized({drift: "KPE.Emitter.Behavior.Drift", orbit: "KPE.Emitter.Behavior.Orbit",
+  follow: "KPE.Emitter.Behavior.Follow"});
+export const BLENDS = localized({add: "KPE.Emitter.Blend.Add", screen: "KPE.Emitter.Blend.Screen", normal: "KPE.Emitter.Blend.Normal"});
 
 const num = (v, d) => (Number.isFinite(Number(v)) ? Number(v) : d);
 const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
@@ -35,7 +39,7 @@ const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
 export function normalizeEmitter(e={}) {
   const out = {
     id: typeof e.id === "string" ? e.id : null,
-    name: String(e.name ?? "Emitter"),
+    name: String(e.name ?? loc("KPE.Emitter.DefaultName")),
     description: String(e.description ?? ""),
     category: typeof e.category === "string" ? e.category : "mine",
     builtin: !!e.builtin,
