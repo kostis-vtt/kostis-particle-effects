@@ -28,6 +28,10 @@
       {{#if canSave}}
       <button type="button" class="kfp-btn kpe-new" data-action="newItem"><i class="fa-solid fa-plus" inert></i> New</button>
       {{/if}}
+      <div class="kpe-share">
+        <button type="button" class="kfp-icon-btn" data-action="exportDesigns" data-tooltip="Save the designs of your own on this tab to a file (to share them, or take them to another world)"><i class="fa-solid fa-file-export" inert></i></button>
+        {{#if canSave}}<button type="button" class="kfp-icon-btn" data-action="importDesigns" data-tooltip="Add the designs in a file to the library (they become your own; nothing here is replaced)"><i class="fa-solid fa-file-import" inert></i></button>{{/if}}
+      </div>
     </aside>
 
     <section class="kpe-grid">
@@ -57,10 +61,10 @@
           <textarea name="description" rows="2" placeholder="Description">{{item.description}}</textarea>
           <div class="kpe-save">
             {{#if canSave}}
-            <button type="button" class="kfp-btn kfp-primary kfp-small" data-action="saveItem" data-tooltip="{{#if item.builtin}}Save your changes to this built-in, for this world (everything that uses it changes too; Reset brings back the original){{else}}Save changes{{/if}}"><i class="fa-solid fa-floppy-disk" inert></i> Save</button>
+            {{#if canChange}}<button type="button" class="kfp-btn kfp-primary kfp-small" data-action="saveItem" data-tooltip="{{#if item.builtin}}Save your changes to this built-in, for this world (everything that uses it changes too; Reset brings back the original){{else}}Save changes{{/if}}"><i class="fa-solid fa-floppy-disk" inert></i> Save</button>{{/if}}
             <button type="button" class="kfp-btn kfp-small" data-action="saveCopy" data-tooltip="{{#if item.builtin}}Save as a new one of your own (the built-in stays as it is){{else}}Save a copy{{/if}}"><i class="fa-solid fa-clone" inert></i>{{#if item.builtin}} Save as mine{{/if}}</button>
-            {{#if edited}}<button type="button" class="kfp-btn kfp-small" data-action="resetItem" data-tooltip="Bring back the original built-in"><i class="fa-solid fa-arrow-rotate-left" inert></i> Reset</button>{{/if}}
-            {{#unless item.builtin}}<button type="button" class="kfp-btn kfp-small kfp-danger" data-action="deleteItem" data-tooltip="Delete"><i class="fa-solid fa-trash" inert></i></button>{{/unless}}
+            {{#if edited}}{{#if canChange}}<button type="button" class="kfp-btn kfp-small" data-action="resetItem" data-tooltip="Bring back the original built-in"><i class="fa-solid fa-arrow-rotate-left" inert></i> Reset</button>{{/if}}{{/if}}
+            {{#if canChange}}{{#unless item.builtin}}<button type="button" class="kfp-btn kfp-small kfp-danger" data-action="deleteItem" data-tooltip="Delete"><i class="fa-solid fa-trash" inert></i></button>{{/unless}}{{/if}}
             {{/if}}
             {{#if dirty}}<span class="kpe-unsaved"><i class="fa-solid fa-circle" inert></i> unsaved</span>{{/if}}
           </div>

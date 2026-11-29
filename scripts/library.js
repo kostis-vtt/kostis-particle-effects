@@ -2,11 +2,12 @@
 // client sees the same list. A built-in can be changed for the world: its edited version is stored under its own id
 // (everything that refers to it uses it) until it is reset.
 
-import {MODULE_ID} from "./const.js";
+import {HUB_ID, MODULE_ID} from "./const.js";
 import {BUILTIN_PRESETS, normalizePreset} from "./presets.js";
 import {BUILTIN_EMITTERS, normalizeEmitter} from "./emitter-presets.js";
 import {BUILTIN_EFFECTS, normalizeEffect} from "./effect-presets.js";
 import {BUILTIN_WALLS, normalizeWallPreset} from "./wall-presets.js";
+import {PERM, can} from "./perms.js";
 
 export const TYPES = {
   particles: {builtins: () => BUILTIN_PRESETS, normalize: normalizePreset},
@@ -87,7 +88,7 @@ export class Library {
 
   /**
    * Save an item. A built-in is changed for this world (reset brings it back); with `copy`, or without an id, it is a
-   * new item of the user's own.
+   * new item of the user's own. Players' saves go to the GM, who checks what they may (Permissions).
    * @param {string} type
    * @param {object} data
    * @param {object} [options]
@@ -95,38 +96,82 @@ export class Library {
    * @returns {Promise<object>} the saved item
    */
   static async save(type, data, {copy=false}={}) {
-    const raw = foundry.utils.deepClone(this.#raw());
-    const item = TYPES[type].normalize(data);
-    const original = !copy && item.builtin ? this.original(type, item.id) : null;
-    if ( original ) {
-      raw[type][item.id] = {...item, builtin: true, category: original.category};
-      await game.settings.set(MODULE_ID, "library", raw);
-      this.invalidate();
-      return {...item, builtin: true, category: original.category, edited: true};
-    }
-    if ( copy || !item.id || item.builtin || !raw[type][item.id] ) item.id = newId();
-    item.builtin = false;
-    item.category = "mine";
-    raw[type][item.id] = item;
-    await game.settings.set(MODULE_ID, "library", raw);
-    this.invalidate();
-    return item;
+    return this.#ask("save", {type, data, copy});
   }
 
   /** Bring back a built-in as it ships. */
   static async reset(type, id) {
-    const raw = foundry.utils.deepClone(this.#raw());
-    if ( !this.original(type, id) || !raw[type][id] ) return false;
-    delete raw[type][id];
-    await game.settings.set(MODULE_ID, "library", raw);
-    this.invalidate();
-    return true;
+    return this.#ask("reset", {type, id});
   }
 
   static async delete(type, id) {
+    return this.#ask("delete", {type, id});
+  }
+
+  /** May the user change this item (save over it, reset or delete it)? */
+  static canChange(type, item, user=game.user) {
+    if ( !item ) return false;
+    if ( !item.builtin && item.by && (item.by === (user?.id ?? user)) ) return can(user, PERM.library) || can(user, PERM.libraryAll);
+    return can(user, PERM.libraryAll);
+  }
+
+  static async #ask(op, args) {
+    if ( game.user.isGM ) return this.write(op, args, game.user);
+    const relay = game.modules.get(HUB_ID)?.api?.relay;
+    if ( !relay?.call ) throw new Error(game.i18n.localize("KFP.Error.NoGM"));
+    return relay.call(`${MODULE_ID}.library`, {op, ...args});
+  }
+
+  /** The most a player's design may weigh (characters of its data). */
+  static MAX_ITEM = 100000;
+
+  /**
+   * Write the library (the GM: for this user, after checking what they may).
+   * @param {"save"|"reset"|"delete"} op
+   */
+  static async write(op, {type, data, id, copy=false}, user=game.user) {
+    if ( !(type in TYPES) ) throw new Error(`Unknown library type ${type}`);
     const raw = foundry.utils.deepClone(this.#raw());
-    if ( !raw[type][id] ) return false;
-    delete raw[type][id];
+    const mine = x => !!x && (x.by === user.id);
+    const deny = () => {
+      throw new Error(game.i18n.format("KFP.Permissions.Denied", {what: game.i18n.localize("KPE.Perm.Library")}));
+    };
+    if ( op === "reset" ) {
+      if ( !this.original(type, id) || !raw[type][id] ) return false;
+      if ( !can(user, PERM.libraryAll) ) deny();
+      delete raw[type][id];
+    }
+    else if ( op === "delete" ) {
+      const existing = raw[type][id];
+      if ( !existing ) return false;
+      if ( !(mine(existing) ? (can(user, PERM.library) || can(user, PERM.libraryAll)) : can(user, PERM.libraryAll)) ) deny();
+      delete raw[type][id];
+    }
+    else {
+      if ( !user.isGM && (JSON.stringify(data ?? {}).length > this.MAX_ITEM) ) throw new Error("That design is too big to save");
+      const item = TYPES[type].normalize(data);
+      const original = !copy && item.builtin ? this.original(type, item.id) : null;
+      if ( original ) {
+        if ( !can(user, PERM.libraryAll) ) deny();
+        raw[type][item.id] = {...item, builtin: true, category: original.category};
+        await game.settings.set(MODULE_ID, "library", raw);
+        this.invalidate();
+        return {...item, builtin: true, category: original.category, edited: true};
+      }
+      const existing = (!copy && item.id && !item.builtin) ? raw[type][item.id] : null;
+      if ( existing ) {
+        if ( !(mine(existing) ? (can(user, PERM.library) || can(user, PERM.libraryAll)) : can(user, PERM.libraryAll)) ) deny();
+      } else if ( !can(user, PERM.library) && !can(user, PERM.libraryAll) ) deny();
+      if ( !existing ) item.id = newId();
+      item.builtin = false;
+      item.category = "mine";
+      // (Whose it is: they may change and delete their own)
+      item.by = existing?.by ?? user.id;
+      raw[type][item.id] = item;
+      await game.settings.set(MODULE_ID, "library", raw);
+      this.invalidate();
+      return item;
+    }
     await game.settings.set(MODULE_ID, "library", raw);
     this.invalidate();
     return true;

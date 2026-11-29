@@ -11,10 +11,10 @@ import {CollisionTool} from "./collision-tool.js";
 import {Ghost} from "./ghost.js";
 import {selectTokens, selectedTokens, tokenAt} from "./selection.js";
 import {reopenAfterMapWork} from "./window-ui.js";
+import {PERM, can, canAny} from "./perms.js";
 
 const api = () => game.modules.get(MODULE_ID).api;
 const refreshGuide = () => game.modules.get(HUB_ID)?.api?.guide?.refresh?.();
-const playersCast = () => game.settings.get(MODULE_ID, "playersCanCast");
 
 export const SETTING_PLACE_SNAP = "placeSnap";
 
@@ -80,7 +80,7 @@ export function registerTools(kfp) {
   kfp.registerTool({
     name: "kpeWindow", submodule: MODULE_ID, order: 10, button: true,
     title: "KPE.Tools.Window", icon: "fa-solid fa-wand-sparkles",
-    visible: () => game.user.isGM || playersCast(),
+    visible: () => canAny(),
     help: {
       intro: "Opens the Particle Effects window where you left it: the studio (every look, emitter, effect and wall style), the scene's particles, or its effect walls (switch with the buttons at its top).",
       lines: [{how: "Drag a card from the studio", what: "onto the map to place it (a wall style onto a wall, an effect onto a token)"}]
@@ -92,7 +92,7 @@ export function registerTools(kfp) {
   mapTool({
     name: "kpePlace", submodule: MODULE_ID, order: 11,
     title: "KPE.Tools.Place", icon: "fa-solid fa-circle-nodes",
-    visible: () => game.user.isGM || playersCast(),
+    visible: () => can(game.user, PERM.place),
     help: () => ({
       title: "Place particles", icon: "fa-solid fa-circle-nodes",
       intro: "Places the particle chosen in the studio as a token, where you click. A see-through copy follows the pointer.",
@@ -117,7 +117,7 @@ export function registerTools(kfp) {
   mapTool({
     name: "kpeCast", submodule: MODULE_ID, order: 12,
     title: "KPE.Tools.Cast", icon: "fa-solid fa-wand-magic-sparkles",
-    visible: () => game.user.isGM || playersCast(),
+    visible: () => can(game.user, PERM.cast),
     help: () => {
       const effect = State.current("effects");
       const atPoint = effect?.spawnAt === "point";
@@ -229,14 +229,14 @@ export function registerTools(kfp) {
   mapTool({
     name: "kpeMold", submodule: MODULE_ID, order: 15,
     title: "KPE.Tools.Mold", icon: "fa-solid fa-hand",
-    visible: () => game.user.isGM || playersCast(),
+    visible: () => can(game.user, PERM.place),
     help: () => MoldTool.help(),
     canvas: MoldTool.handlers
   });
   mapTool({
     name: "kpeCollision", submodule: MODULE_ID, order: 16,
     title: "KPE.Tools.Collision", icon: "fa-solid fa-person-walking-dashed-line-arrow-right",
-    visible: () => game.user.isGM || playersCast(),
+    visible: () => can(game.user, PERM.place),
     help: () => CollisionTool.help(),
     canvas: CollisionTool.handlers
   });

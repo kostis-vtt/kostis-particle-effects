@@ -6,6 +6,7 @@ import {normalizeEmitter} from "./emitter-presets.js";
 import {normalizePreset, visualKey} from "./presets.js";
 import {emitterTextures} from "./textures.js";
 import {Library} from "./library.js";
+import {PERM, can} from "./perms.js";
 
 const BLEND = () => ({add: PIXI.BLEND_MODES.ADD, screen: PIXI.BLEND_MODES.SCREEN, normal: PIXI.BLEND_MODES.NORMAL});
 
@@ -238,7 +239,7 @@ export class Emitters {
     if ( (msg?.type !== "burst") || !msg.emitter || !Number.isFinite(msg.point?.x) || !Number.isFinite(msg.point?.y) ) return;
     // (The sender as Foundry's server tells it, not as the message says)
     const from = game.users.get(userId ?? null);
-    if ( !from || (!from.isGM && !game.settings.get(MODULE_ID, "playersCanCast")) ) return;
+    if ( !from || (!can(from, PERM.cast) && !can(from, PERM.place)) ) return;
     this.playBurst(msg);
   }
 }

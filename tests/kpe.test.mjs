@@ -344,7 +344,7 @@ const scene = new SceneDoc("S1");
 const settings = new Map([[`${MOD}.library`, {}], [`${MOD}.playersCanCast`, true], [`${MOD}.animate`, true], [`${MOD}.fps`, 30],
   [`${MOD}.quality`, 1], [`${MOD}.emitters`, true], [`${MOD}.particleActor`, ""], ["kostis-flying-paths.assetFolder", ""]]);
 const me = {id: "u1", isGM: true, isSelf: true, active: true, can: () => true, targets: new Set()};
-const worldPlayer = {id: "u2", name: "Player", isGM: false, isSelf: false, active: true, can: () => false, targets: new Set(), viewedScene: "S1"};
+const worldPlayer = {id: "u2", name: "Player", isGM: false, role: 1, isSelf: false, active: true, can: () => false, targets: new Set(), viewedScene: "S1"};
 const worldUsers = [me, worldPlayer];
 const modules = {
   "kostis-flying-paths": {id: "kostis-flying-paths", active: true, version: "1.0.0"},
@@ -360,7 +360,7 @@ globalThis.game = {
   actors: new Collection(), folders: new Collection(),
   documentTypes: {Actor: ["base", "character", "npc", "vehicle"]}, system: {id: "dnd5e"},
   world: {id: "w"}, scenes: Object.assign([scene], {get: id => (id === scene.id ? scene : null)}),
-  settings: {register: () => {}, get: (m, k) => settings.get(`${m}.${k}`), set: async (m, k, v) => { settings.set(`${m}.${k}`, v); }},
+  settings: {register: () => {}, registerMenu: () => {}, get: (m, k) => settings.get(`${m}.${k}`), set: async (m, k, v) => { settings.set(`${m}.${k}`, v); }},
   keybindings: {register: () => {}},
   modules: {get: id => modules[id] ?? null},
   socket: {on: () => {}, emit: (n, m) => socketOut.push(m)},
@@ -681,7 +681,7 @@ ok(!scene.tokens.some(t => t.getFlag(MOD, "particle")) && !hero.getFlag(MOD, "au
 /* ---------------- Relay (player side) ---------------- */
 {
   // Even a player allowed to create tokens and upload: casts write to the scene, so they go through the GM
-  const player = {id: "u2", isGM: false, isSelf: true, active: true, can: () => true, targets: new Set([goblin.object]), viewedScene: "S1"};
+  const player = {id: "u2", isGM: false, role: 1, isSelf: true, active: true, can: () => true, targets: new Set([goblin.object]), viewedScene: "S1"};
   let relayed = 0;
   const gm = {id: "g1", isGM: true, isSelf: false, active: true,
     query: async (name, data) => { relayed++; const asker = game.user; game.user = {...me, id: "g1"}; try { return await CONFIG.queries[name](data, {user: asker}); } finally { game.user = asker; } }};
@@ -699,7 +699,32 @@ ok(!scene.tokens.some(t => t.getFlag(MOD, "particle")) && !hero.getFlag(MOD, "au
   game.user = me;
   game.users.activeGM = me;
   settings.set(`${MOD}.playersCanCast`, true);
-  ok(/may not cast/.test(err ?? ""), "and the GM refuses when players aren't allowed to");
+  ok(/Permissions.Denied|may not/.test(err ?? ""), "and the GM refuses when players aren't allowed to");
+  {
+    // Players saving designs: through the GM, who checks what they may (and whose design it is)
+    const asPlayer = async fn => {
+      game.users.activeGM = gm;
+      game.user = player;
+      try { return await fn(); } catch(e) { return e; } finally { game.user = me; game.users.activeGM = me; }
+    };
+    const perm = (roles, users = {}) => settings.set("kostis-flying-paths.permissions", {roles, users});
+    perm({});
+    const refused = await asPlayer(() => Library.save("particles", {name: "Mine", kind: "orb"}));
+    ok(refused instanceof Error, "by default players can't save designs");
+    perm({"kpe.library": "PLAYER"});
+    const saved = await asPlayer(() => Library.save("particles", {name: "Ann's orb", kind: "orb"}));
+    ok(saved?.id && saved.by === "u2" && Library.get("particles", saved.id)?.name === "Ann's orb", "allowed, a player saves a design of their own (it is theirs)");
+    const builtin = await asPlayer(() => Library.save("particles", {...Library.get("particles", "builtin-frost-orb"), name: "Changed"}));
+    const gmOwn = await Library.save("particles", {name: "GM orb", kind: "orb"});
+    const other = await asPlayer(() => Library.save("particles", {...gmOwn, name: "Taken"}));
+    const delOther = await asPlayer(() => Library.delete("particles", gmOwn.id));
+    ok(builtin instanceof Error && other instanceof Error && delOther instanceof Error && Library.get("particles", gmOwn.id)?.name === "GM orb",
+      "but not the built-ins, nor anyone else's (unless the GM allows that too)");
+    const delMine = await asPlayer(() => Library.delete("particles", saved.id));
+    ok(delMine === true && !Library.get("particles", saved.id), "and they delete their own");
+    await Library.delete("particles", gmOwn.id);
+    perm({});
+  }
 
   // What the GM accepts from players
   const asPlayer = async (fn, {can = () => false} = {}) => {
@@ -2881,6 +2906,62 @@ if ( process.env.KPE_PREVIEW ) {
     wm2._onClose({});
   }
   console.log("previews written");
+}
+
+/* ---------------- Sharing: hotbar macros, files, reduce flashing ---------------- */
+{
+  const share = await imp("share.js");
+  const calm = await imp("calm.js");
+  // A studio card dropped on the hotbar becomes a macro there (the same one again is reused)
+  const macros = [];
+  const assigned = [];
+  globalThis.Macro = {implementation: {create: async data => { const m = {...data, id: `m${macros.length}`, isOwner: true}; macros.push(m); return m; }}};
+  game.macros = {find: f => macros.find(f)};
+  game.user.assignHotbarMacro = async (m, slot) => assigned.push([m.id, slot]);
+  ok(share.onHotbarDrop(null, {type: "KpeItem", tab: "effects", id: "builtin-magic-missile"}, 3) === false, "a studio card dropped on the hotbar is ours");
+  await flush();
+  share.onHotbarDrop(null, {type: "KpeItem", tab: "effects", id: "builtin-magic-missile"}, 4);
+  await flush();
+  ok(macros.length === 1 && /\.cast\("builtin-magic-missile"\)/.test(macros[0].command) && assigned.map(a => a[1]).join() === "3,4",
+    "it becomes a macro on that slot that casts it (dropped again: the same macro)");
+  ok(share.onHotbarDrop(null, {type: "Item"}, 5) === undefined, "(other things dropped on the hotbar are Foundry's)");
+  // KPE.use: a particle macro picks it for the Place tool
+  const tools = [];
+  const act0 = kfp.activateTool;
+  kfp.activateTool = n => tools.push(n);
+  api.use("particles", "builtin-frost-orb");
+  kfp.activateTool = act0;
+  const {State} = await imp("state.js");
+  ok(State.selected.particles === "builtin-frost-orb" && tools.at(-1) === "kpePlace", "a particle's macro picks it and switches to the Place tool");
+  // Files: designs of your own out, and in again as new ones (nothing replaced; names kept apart)
+  const mine = await Library.save("particles", {name: "Shared orb", kind: "orb"});
+  let file = null;
+  const save0 = foundry.utils.saveDataToFile;
+  foundry.utils.saveDataToFile = (data, type, name) => { file = {data, type, name}; };
+  share.downloadDesigns(["particles"]);
+  foundry.utils.saveDataToFile = save0;
+  const parsed = JSON.parse(file?.data ?? "{}");
+  ok(file?.name === "particle-effects-particles.json" && parsed.designs.particles.some(x => x.name === "Shared orb") && !parsed.designs.particles.some(x => x.builtin),
+    "your own designs on a tab are saved to a file");
+  const n0 = Library.all("particles").length;
+  const added = await share.importDesigns(file.data);
+  const names = Library.all("particles").map(x => x.name);
+  ok(added >= 1 && Library.all("particles").length === n0 + added && names.includes("Shared orb") && names.includes("Shared orb (2)"),
+    "a file's designs are added as new ones of your own (a name already used gets a number)");
+  let bad = null;
+  try { await share.importDesigns("{}"); } catch(err) { bad = err; }
+  ok(bad instanceof Error, "(a file that isn't one of these is refused)");
+  for ( const x of Library.all("particles").filter(x => x.name.startsWith("Shared orb")) ) await Library.delete("particles", x.id);
+  // Reduce flashing: pulsing and sparkle toned down, lightning slowed, for this viewer only
+  const orb = Library.get("particles", "builtin-arcane-orb");
+  settings.set(`${MOD}.calm`, true);
+  const c = calm.calmPreset(orb);
+  const w = calm.calmWallLook({style: "lightning", speed: 2, pulse: 1, pulseRate: 3, layers: [{pulse: 1, pulseRate: 2}]});
+  const keyCalm = (await imp("textures.js")).LiveTextures.keyOf(orb);
+  settings.set(`${MOD}.calm`, false);
+  ok(c.look.pulse < orb.look.pulse && c.look.pulseRate <= 0.5 && w.speed < 2 && w.pulseRate <= 0.5 && w.layers[0].pulse < 1
+    && calm.calmPreset(orb) === orb && keyCalm !== (await imp("textures.js")).LiveTextures.keyOf(orb),
+    "reduce flashing tones pulsing, sparkles and lightning down (its own textures), only when asked");
 }
 
 /* ---------------- Leaving the scene ---------------- */

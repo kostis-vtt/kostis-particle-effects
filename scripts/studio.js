@@ -23,6 +23,8 @@ import {dragData} from "./drop.js";
 import {Walls} from "./walls-api.js";
 import {MoldControls, outlineToolsContext} from "./outline-editor.js";
 import {LOOK_GROUPS, VIEW_ACTIONS, WindowView, closeForMapWork, fmt, help, registerView, selectOptions, viewsContext} from "./window-ui.js";
+import {PERM, can} from "./perms.js";
+import {chooseImport, downloadDesigns} from "./share.js";
 
 const {ApplicationV2, HandlebarsApplicationMixin, DialogV2} = foundry.applications.api;
 
@@ -100,6 +102,8 @@ export class ParticleStudio extends WindowView(HandlebarsApplicationMixin(Applic
       colRemove: ParticleStudio.#onCollision,
       addLayer: ParticleStudio.#onAddLayer,
       shapeMotion: ParticleStudio.#onShapeMotion,
+      exportDesigns: ParticleStudio.#onExport,
+      importDesigns: ParticleStudio.#onImport,
       removeLayer: ParticleStudio.#onRemoveLayer
     }
   };
@@ -214,7 +218,7 @@ export class ParticleStudio extends WindowView(HandlebarsApplicationMixin(Applic
     }));
     return {
       view: "library", views: viewsContext("library"), helpOpen: help.open,
-      dragHint: {particles: "drag it onto the map to place it there", emitters: "drag it onto a token to attach it, or onto the map",
+      dragHint: {particles: "drag it onto the map to place it there, or onto the hotbar for a macro", emitters: "drag it onto a token to attach it, or onto the map",
         effects: "drag it onto a token to cast it at that token (from your selected one), or onto the map",
         walls: "drag it onto a wall: it goes on that wall and every wall joined to it"}[tab],
       tab, tabs: [
@@ -227,7 +231,9 @@ export class ParticleStudio extends WindowView(HandlebarsApplicationMixin(Applic
       categories, cards, search: this.#search, empty: !cards.length,
       item: current, dirty: this.#dirty[tab], isGM: game.user.isGM,
       edited: !!current?.builtin && Library.edited(tab, current.id),
-      canSave: game.user.isGM,
+      // (What this user may do with designs: Permissions)
+      canSave: can(game.user, PERM.library) || can(game.user, PERM.libraryAll),
+      canChange: Library.canChange(tab, current),
       editor: current ? this.#editorContext(tab, current) : null,
       selected: selectedTokens().length,
       undo: game.modules.get(HUB_ID)?.api?.history?.peek()?.label ?? null,
@@ -472,6 +478,16 @@ export class ParticleStudio extends WindowView(HandlebarsApplicationMixin(Applic
     // (The map is yours while you shape it; the studio opens again as it was)
     closeForMapWork(this);
     ui.notifications.info("KPE.Info.ShapeMotion", {localize: true});
+  }
+
+  /** Save this tab's designs of your own to a file. */
+  static #onExport() {
+    downloadDesigns([this.#tab]);
+  }
+
+  /** Add the designs in a file to the library. */
+  static #onImport() {
+    chooseImport();
   }
 
   /** The animator's templates changed: a new one saved from the motion being shaped becomes the effect's motion. */

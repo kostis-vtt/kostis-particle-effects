@@ -70,6 +70,13 @@ The module got its own repository at version 1.3.0; the entries before it are su
   was first saved).
 - Bursts from other screens are trusted by who Foundry says sent them, not by what the message says.
 - pf2e: particles keep their own size; the shared "Particles" actor never takes a player character's type.
+- Permissions: the GM decides who may place particles, cast effects, save designs and change anyone's designs (per
+  role, and yes or no for any player) on Kostis's Flying Paths' Permissions page. Players can save designs of their
+  own through the GM when allowed. *Players can cast effects* is the default for placing and casting.
+- Drag a studio card onto the hotbar for a macro (cast it, or pick it for its map tool); `KPE.use(tab, id)`.
+- Export the designs of your own to a file and import them again (another world, or someone else's).
+- Reduce flashing (a setting of your own, on when your browser asks for reduced motion): pulsing, sparkles, pulsing
+  walls and lightning toned down.
 - A "seen always" particle you control is always shown to you. Players can bring back (undo) a particle they were
   given control of, not only ones they made. The Shape motion button is the GM's.
 - The manager's editor has tabs for each part of a particle: Look, Shape (a bigger drawing area, the centre), Collision,

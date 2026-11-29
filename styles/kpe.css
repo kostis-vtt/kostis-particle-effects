@@ -275,3 +275,5 @@
 @container kpe-studio (max-width: 600px) { .kfp-app .kpe-views .kpe-view-label { display: none; } }
 @container kpe-manager (max-width: 660px) { .kfp-app .kpe-views .kpe-view-label { display: none; } }
 
+
+.kpe-studio .kpe-share { display: flex; gap: 4px; justify-content: flex-end; }

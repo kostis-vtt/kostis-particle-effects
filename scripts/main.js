@@ -21,13 +21,16 @@ import {playerCast, playerRestore, playerScene, playerSpawn} from "./relay-check
 import {SETTING_ACTOR, repairParticleActor} from "./ownership.js";
 import {ParticleDisplay} from "./display.js";
 import {FLAG_OBSTACLE, ParticleObstacles} from "./obstacles.js";
-import {WallPainter, addWallConfigField, addWallControls} from "./wall-tools.js";
+import {WallPainter, WallShapeTool, addWallConfigField, addWallControls} from "./wall-tools.js";
 import {tokenDocs} from "./selection.js";
 import {refreshSoon, showCounts, showView} from "./window-ui.js";
 import {onDropCanvasData} from "./drop.js";
 import {registerDnd5e} from "./dnd5e.js";
 import {SETTING_SNAP} from "./snap.js";
 import {SETTING_PLACE_SNAP} from "./tools.js";
+import {PERM, assertCan, can, canAny, registerPermissions} from "./perms.js";
+import {SETTING_CALM, prefersCalm} from "./calm.js";
+import {onHotbarDrop} from "./share.js";
 
 /** Resolve token references (tokens, documents, ids) on the viewed scene. */
 const docsOf = tokens => tokenDocs(tokens);
@@ -81,6 +84,20 @@ const api = {
     const ids = await ParticleTokens.spawn(preset, {...options, centers: Array.isArray(points) ? points : [points]});
     if ( ids?.length ) remember(L("Place", {count: ids.length}), () => ParticleTokens.despawn(ids, {sceneId: scene?.id}), scene);
     return ids;
+  },
+
+  /**
+   * Pick an item for its map tool and switch to that tool (what a macro made from a studio card does): a particle for
+   * the Place tool, an emitter for the Emitter tool, a wall style for drawing walls (GM).
+   * @example KPE.use("particles", "builtin-frost-orb")
+   */
+  use: (tab, ref) => {
+    const item = Library.get(tab, ref);
+    if ( !item ) return ui.notifications.warn(game.i18n.format("KPE.Share.Missing", {name: ref}));
+    const tool = {particles: "kpePlace", emitters: "kpeEmitter", walls: "kpeWallShape", effects: "kpeCast"}[tab];
+    if ( tab === "walls" ) return game.user.isGM ? WallShapeTool.start(item.id, "points") : null;
+    State.select(tab, item.id);
+    if ( tool ) game.modules.get(HUB_ID)?.api?.activateTool(tool);
   },
 
   /** Remove particle tokens (every particle on the viewed scene when no tokens are given). */
@@ -227,6 +244,17 @@ Hooks.once("init", () => {
       }
     }
   });
+  game.settings.register(MODULE_ID, SETTING_CALM, {
+    name: "KPE.Settings.Calm.Name", hint: "KPE.Settings.Calm.Hint",
+    scope: "client", config: true, type: Boolean, default: prefersCalm(),
+    onChange: () => {
+      if ( !canvas?.ready ) return;
+      ParticleTokens.applyAll();
+      Auras.syncAll();
+      EffectWalls.clear();
+      EffectWalls.sync();
+    }
+  });
   game.settings.register(MODULE_ID, "emitters", {
     name: "KPE.Settings.Emitters.Name", hint: "KPE.Settings.Emitters.Hint",
     scope: "client", config: true, type: Boolean, default: true,
@@ -258,7 +286,7 @@ Hooks.once("kostisFlyingPaths.register", kfp => {
     id: MODULE_ID,
     open: () => showView("library"),
     // (Players only while they may cast: otherwise there is nothing they can do in it)
-    canOpen: () => game.user.isGM || !!game.settings.get(MODULE_ID, "playersCanCast"),
+    canOpen: () => canAny(),
     actions: [
       {label: "Scene particles", icon: "fa-solid fa-list-check", run: () => showView("scene")},
       {label: "Effect walls", icon: "fa-solid fa-road-barrier", visible: () => game.user.isGM, run: () => showView("walls")},
@@ -268,18 +296,16 @@ Hooks.once("kostisFlyingPaths.register", kfp => {
   });
   registerTools(kfp);
 
-  // GM side of player requests: allowed by the world setting, on the scene the player is viewing, within limits
-  const allowed = user => user?.isGM || game.settings.get(MODULE_ID, "playersCanCast");
-  const check = (user, what) => {
-    if ( !allowed(user) ) throw new Error(`Players may not ${what} in this world`);
-  };
+  // GM side of player requests: what the GM allows them (Permissions), on the scene the player is viewing, within limits
+  registerPermissions(kfp);
+  const check = (user, id) => assertCan(user, id);
   kfp.relay.register(`${MODULE_ID}.spawn`, (payload, user) => {
-    check(user, "spawn particles");
+    check(user, PERM.place);
     playerScene(payload?.sceneId, user);
     return ParticleTokens.spawnLocal(playerSpawn(payload, user), user);
   });
   kfp.relay.register(`${MODULE_ID}.despawn`, async ({ids, sceneId}, user) => {
-    check(user, "remove particles");
+    check(user, PERM.place);
     const scene = playerScene(sceneId, user);
     // Players remove the particles they made, or control
     const mine = (Array.isArray(ids) ? ids : []).filter(id => {
@@ -291,23 +317,25 @@ Hooks.once("kostisFlyingPaths.register", kfp => {
     return mine.length;
   });
   kfp.relay.register(`${MODULE_ID}.restore`, async ({sceneId, data}, user) => {
-    check(user, "restore particles");
+    check(user, PERM.place);
     const scene = playerScene(sceneId, user);
     const back = playerRestore(scene, data, user);
     if ( back.length ) await scene.createEmbeddedDocuments("Token", back, {[NO_HISTORY]: true, keepId: true});
     return back.length;
   });
   kfp.relay.register(`${MODULE_ID}.cast`, (payload, user) => {
-    check(user, "cast effects");
+    check(user, PERM.cast);
     const scene = playerScene(payload?.sceneId, user);
     const caster = payload.casterId ? scene.tokens.get(payload.casterId) : null;
     if ( caster && !user.isGM && !caster.testUserPermission(user, "OWNER") ) throw new Error("You can only cast from your own tokens");
     return Caster.castLocal(playerCast(payload, user), user);
   });
   kfp.relay.register(`${MODULE_ID}.bake`, ({preset}, user) => {
-    check(user, "make particle images");
+    if ( !can(user, PERM.place) && !can(user, PERM.cast) && !can(user, PERM.library) ) check(user, PERM.place);
     return bake(preset);
   });
+  // Saving designs to the library (a world setting: only the GM can write it). Checked here: who may, and whose it is
+  kfp.relay.register(`${MODULE_ID}.library`, ({op, type, data, id, copy}, user) => Library.write(op, {type, data, id, copy}, user));
 });
 
 /* -------------------------------------------- */
@@ -341,7 +369,7 @@ Hooks.on("renderTokenHUD", (hud, html) => {
   const doc = hud.object?.document;
   if ( !root || !doc ) return;
   const decorated = doc.getFlag(MODULE_ID, FLAG_PARTICLE) || doc.getFlag(MODULE_ID, FLAG_AURAS) || doc.getFlag(MODULE_ID, FLAG_EMITTERS);
-  if ( !decorated || (!game.user.isGM && !game.settings.get(MODULE_ID, "playersCanCast")) ) return;
+  if ( !decorated || !can(game.user, PERM.place) ) return;
   const col = root.querySelector(".col.left") ?? root.querySelector(".col.right");
   if ( !col || col.querySelector(".kpe-hud-btn") ) return;
   const btn = document.createElement("button");
@@ -490,8 +518,9 @@ Hooks.on("updateToken", (doc, changed) => {
   if ( doc.getFlag(MODULE_ID, FLAG_PARTICLE) && SHAPE_KEYS.some(k => k in changed) ) ParticleObstacles.schedule(doc.parent);
 });
 
-// Studio cards dragged onto the map are used there
+// Studio cards dragged onto the map are used there; onto the hotbar, they become macros
 Hooks.on("dropCanvasData", onDropCanvasData);
+Hooks.on("hotbarDrop", onHotbarDrop);
 
 // Effects on Foundry's walls: tools in the Walls controls, a field in each wall's settings, and the walls you draw
 // while painting get the effect

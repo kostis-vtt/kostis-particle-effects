@@ -13,6 +13,7 @@ import {emitterTextures} from "./textures.js";
 import {Library} from "./library.js";
 import {KEEP, SceneJob, applyWalls, wallsBy} from "./wall-sync.js";
 import {levelSeen} from "./levels.js";
+import {calmWallLook} from "./calm.js";
 
 // Walls follow animator paths (Kostis's Actual Animator 1.3+ provides them as tracks)
 const kaa = () => animatorApi(["track"]);
@@ -161,7 +162,7 @@ export class EffectWalls {
     if ( !levelSeen([def.level]) ) return false;
     const geo = trackOf(def, scene, groups);
     if ( !geo ) return false;
-    const look = {...def.look, widthPx: def.look.width * grid};
+    const look = calmWallLook({...def.look, widthPx: def.look.width * grid});
     // The meshes are rebuilt only when the shape changes: the path, the width or the layers
     const key = `${def.source.animId ?? "walls"}:${geo.sig}:${look.widthPx}:${layersKey(look)}`;
     let e = this.#entries.get(def.id);

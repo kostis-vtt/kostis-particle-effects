@@ -5,6 +5,7 @@
 import {MODULE_ID} from "./const.js";
 import {Library} from "./library.js";
 import {effectNeedsTargets} from "./caster.js";
+import {PERM, can} from "./perms.js";
 
 export const SETTING_CAST_ON_USE = "castOnUse";
 
@@ -48,7 +49,7 @@ function casterOf(actor) {
 /** dnd5e.postUseActivity: an item was used here. Play its effect. */
 export async function onUseActivity(activity, _config, results) {
   if ( !game.settings.get(MODULE_ID, SETTING_CAST_ON_USE) || !canvas?.ready ) return;
-  if ( !game.user.isGM && !game.settings.get(MODULE_ID, "playersCanCast") ) return;
+  if ( !can(game.user, PERM.cast) ) return;
   const item = activity?.item;
   const effect = effectForItem(item);
   if ( !effect ) return;

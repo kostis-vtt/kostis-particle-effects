@@ -215,7 +215,30 @@ A token without an actor belongs to everyone in Foundry. So that each particle c
 
 ## Players
 
-With *Players can cast effects* on (the default), players can open the studio, place particles and cast from their own tokens. The GM's client does it for them (a GM must be connected), on the scene they are viewing, and only within sensible limits. Players can remove (and undo removing) the particles they made or control, and only see those in the manager.
+What players may do is up to the GM, on Kostis's Flying Paths' **Permissions** page (Configure Settings → Kostis's
+Flying Paths → *Who may do what*, or the launcher's button). For each of these the GM picks who may (players, trusted
+players and up, assistant GMs and up, or only the GM) and can say yes or no for any one player:
+
+| Permission | What it allows |
+| --- | --- |
+| Place particles | Place particles, and change their own: shape, collision lines, auras and emitters on their own tokens. |
+| Cast effects | Cast effects with the Cast tool from tokens they own (and when they use dnd5e items). |
+| Save designs | Save their own looks, emitters, effects and wall styles to the studio's library, and delete their own. |
+| Change built-ins and anyone's designs | Change the built-ins (for this world) and other people's designs, and delete them. |
+
+Placing and casting follow *Players can cast effects* (on by default) until the GM says otherwise there; saving
+designs is the GM's by default. The GM's client does everything for players (a GM must be connected), on the scene they
+are viewing, and only within sensible limits (a player's particle stops things with at most 4 collision lines). Players
+can remove (and undo removing) the particles they made or control, and only see those in the manager.
+
+## Sharing designs
+
+- **Onto the hotbar**: drag a studio card onto the macro bar. An effect's macro casts it (from your selected token at
+  your targets); a particle's or emitter's picks it and switches to its map tool; a wall style's starts drawing walls
+  with it (GM). Foundry may ask the GM to approve a macro a player makes.
+- **To a file**: the export button under the studio's list saves the designs of your own on that tab to a file; the
+  import button adds the designs in such a file to the library as new ones of your own (nothing is replaced). Take them
+  to another world, or share them.
 
 ## Macro API
 
@@ -246,11 +269,11 @@ On a dnd5e world, using an item (casting a spell, making an attack) plays its pa
 token, at your targets; effects that appear on a spot appear on the area the item places. Each item chooses its
 effect in its sheet (**Details** tab, *Particle effect*); by default it plays the effect with its own name (a spell
 called *Fireball* plays *Fireball*), and *None* turns it off for that item. The world setting *Play effects when
-items are used* turns it off everywhere. Players need *Players can cast effects* on.
+items are used* turns it off everywhere. Players need the *Cast effects* permission (see Players).
 
 ## Settings
 
-*Animate particles*, *frame rate*, *texture quality* and *Show particle emitters* are per-client, so slower machines can scale down without affecting anyone else.
+*Animate particles*, *frame rate*, *texture quality*, *Show particle emitters* and *Reduce flashing* are per-client, so slower machines can scale down without affecting anyone else. *Reduce flashing* tones pulsing looks, sparkles, pulsing walls and lightning down and slows them; it is on by default for anyone whose browser asks for reduced motion.
 
 ## Support
 

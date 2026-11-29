@@ -6,6 +6,7 @@
 import {HUB_ID, MODULE_ID} from "./const.js";
 import {createParticleMesh, updateParticleMesh} from "./shader.js";
 import {normalizePreset, visualKey} from "./presets.js";
+import {calmOn, calmPreset} from "./calm.js";
 
 const hub = () => game.modules.get(HUB_ID)?.api;
 const keyHash = preset => hub().math.hashId(visualKey(preset));
@@ -72,7 +73,8 @@ export class LiveTextures {
   }
 
   static keyOf(preset, variant=0, px=0) {
-    return `${keyHash(preset)}:${variant}:${this.resOf(normalizePreset(preset), px)}`;
+    // (Calmed looks are other textures: "reduce flashing" changes what is drawn)
+    return `${keyHash(preset)}:${variant}:${this.resOf(normalizePreset(preset), px)}${calmOn() ? ":calm" : ""}`;
   }
 
   /**
@@ -102,7 +104,7 @@ export class LiveTextures {
    * @param {() => boolean} [options.visible]   Whether the user is seen now (none: always)
    */
   static acquire(preset, user, {variant=0, px=0, key, visible}={}) {
-    preset = normalizePreset(preset);
+    preset = calmPreset(normalizePreset(preset));
     const own = !!key;
     key ??= this.keyOf(preset, variant, px);
     let e = this.#entries.get(key);
@@ -125,7 +127,7 @@ export class LiveTextures {
   static update(key, preset) {
     const e = this.#entries.get(key);
     if ( !e ) return;
-    e.preset = normalizePreset(preset);
+    e.preset = calmPreset(normalizePreset(preset));
     updateParticleMesh(e.mesh, e.preset, now() + e.phase);
     this.#render(e, now());
   }
