@@ -1,0 +1,35 @@
+<p>By default nothing stops at a particle: creatures, sight and light pass through it. Collision lines change that, only where you draw them: the front of a shield, an arch across a doorway, a ring all round. Each line becomes real Foundry walls that move, turn and grow with the particle, and go when it goes. The particle itself moves through them.</p>
+<h3>What each line stops</h3>
+<p>Each line has its own setting: <strong>Movement</strong>, <strong>Sight and light</strong>, or <strong>Movement, sight and light</strong>. New lines stop movement. On the map the lines are coloured: orange stops movement, blue sight and light, red both.</p>
+<h3>Rings and open lines</h3>
+<ul>
+  <li>A <strong>ring</strong> (a closed line) stops sight and light like terrain walls: players see into it, and the particle's own light gets out, but nobody sees through it.</li>
+  <li>An <strong>open line</strong> blocks sight and light outright.</li>
+  <li>A <strong>hidden</strong> particle stops nothing.</li>
+</ul>
+<h3>Drawing lines in the window</h3>
+<p>The <strong>Collision</strong> part in the Studio, or the <strong>Collision</strong> tab in Scene particles, draws on a big preview:</p>
+<ul>
+  <li><strong>Draw a line</strong>, then click points. Click the first point (or <strong>Close it into a ring</strong>) to close it; <strong>Finish the line</strong>, a double-click or a right-click ends it open.</li>
+  <li><strong>Round its body</strong> or <strong>Along its outline</strong> gives you a ring to start from. Right-click it between two points to cut it there: a ring opens into an arc, and cutting again takes more away. What's left is what stops things.</li>
+  <li>Drag a point or a whole line. Double-click a line to add a point; right-click a point to remove it.</li>
+  <li>Each line in the list below has its own <em>what it stops</em> list, a button to open a ring, and one to remove the line. <strong>Clear</strong> removes every line.</li>
+</ul>
+<p>In Scene particles the lines show on the map while the tab is open, and changes apply at once (each is one undo step). In the Studio they are part of the design: particles placed from it get them.</p>
+<h3>On the map: the Collision tool</h3>
+<p>The <i class="fa-solid fa-person-walking-dashed-line-arrow-right"></i> <strong>Collision</strong> tool in the Kostis's Flying Paths controls draws right where the particle stands. In Scene particles, <strong>Draw on the map</strong> (Collision tab) starts it on the particle you picked.</p>
+<table>
+  <tr><th>Mouse</th><th>Does</th></tr>
+  <tr><td>Click a particle</td><td>picks it: its square and its lines show</td></tr>
+  <tr><td>Click inside its square</td><td>starts a line; each click adds a point</td></tr>
+  <tr><td>Click the line's first point</td><td>closes it into a ring</td></tr>
+  <tr><td>Double-click or right-click</td><td>finishes the line</td></tr>
+  <tr><td>Drag a point or a line</td><td>moves it</td></tr>
+  <tr><td>Double-click a line</td><td>adds a point there</td></tr>
+  <tr><td>Right-click a point</td><td>removes it</td></tr>
+  <tr><td>Right-click a line</td><td>cuts it between its points (a ring opens into an arc)</td></tr>
+</table>
+<p>While drawing, the guide has <strong>Finish the line</strong>, <strong>Close it into a ring</strong> and <strong>Cancel the line</strong>. Otherwise it has <strong>Ring round its body</strong>, <strong>Ring along its outline</strong>, <strong>Clear its lines</strong> and <strong>Each line's settings</strong> (the particle's Collision tab, where you set what each line stops). Points snap to wall ends, door edges and the grid; the guide's switch or <kbd>Shift</kbd> turns that off.</p>
+<h3>Who keeps the walls</h3>
+<p>The GM's client makes and moves the walls, so a GM must be connected. It moves the same walls rather than making new ones, follows animator paths about once a second, and simplifies the lines to a tenth of a square, so lights and vision have fewer walls to test.</p>
+<p><strong>Particles that players control</strong> have limits: at most 4 lines of 32 points each, and a share of 256 walls on a scene. What goes beyond that is left out, and a line with too many points keeps its shape with fewer of them; the Collision tab says when this applies.</p>

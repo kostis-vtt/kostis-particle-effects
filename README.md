@@ -4,6 +4,10 @@
 
 Part of **Kostis's Flying Paths**. Requires the *Kostis's Flying Paths* hub module; works best with *Kostis's Actual Animator*.
 
+**In-game guide**: everything below, and more, is in the searchable guide of *Kostis's Flying Paths* (the ? Guide button
+in its scene controls, the ? in each tool's guide, or *Open the guide* in the window's Help panel), in the chapter
+*Kostis's Particle Effects*.
+
 Every look is painted by math on the GPU (noise, gradients, light), with no image files to find or license. There are four building blocks:
 
 ## Installation

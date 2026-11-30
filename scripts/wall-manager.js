@@ -17,6 +17,7 @@ import {Preview} from "./preview.js";
 import {selectedTokens} from "./selection.js";
 import {remember} from "./undo.js";
 import {VIEW_ACTIONS, WindowView, closeForMapWork, help, registerView, reopenAfterMapWork, viewsContext} from "./window-ui.js";
+import {hasGuide} from "./manual.js";
 
 const {ApplicationV2, HandlebarsApplicationMixin, DialogV2} = foundry.applications.api;
 const kaa = () => animatorApi();
@@ -96,7 +97,7 @@ export class WallManager extends WindowView(HandlebarsApplicationMixin(Applicati
   async _prepareContext(_options) {
     const scene = canvas.scene;
     const api = kaa();
-    const ctx = {view: "walls", views: viewsContext("walls"), helpOpen: help.open,
+    const ctx = {view: "walls", views: viewsContext("walls"), helpOpen: help.open, helpGuide: hasGuide(),
       scene: !!scene, animator: !!api, isGM: game.user.isGM,
       undo: game.modules.get(HUB_ID)?.api?.history?.peek()?.label ?? null};
     if ( !scene ) return ctx;

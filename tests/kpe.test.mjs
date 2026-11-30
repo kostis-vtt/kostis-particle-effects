@@ -2994,6 +2994,120 @@ if ( process.env.KPE_PREVIEW ) {
   ok((kept > 0) && (LiveTextures.size === 0), "the shared textures go once the map's tokens are torn down (not while they may still be drawn)");
 }
 
+/* ---------------- The guide: this module's chapter of Kostis's Flying Paths' guide ---------------- */
+{
+  const HUB = "kostis-flying-paths";
+  const {Manual} = await import(pathToFileURL(MODS + "kostis-flying-paths/scripts/manual.js").href);
+  const {MANUAL_SECTIONS, VIEW_SECTIONS, registerManual, openGuide, hasGuide} = await imp("manual.js");
+  const chapter = Manual.chapter(MOD);
+  const ids = MANUAL_SECTIONS.map(s => s.id);
+  ok(chapter && (chapter.title === "KPE.Manual.Title") && (chapter.sections.map(s => s.id).join() === ids.join()),
+    `the module registers its chapter of the guide with the hub (${ids.length} sections)`);
+  ok((ids.length >= 15) && (ids.length <= 25) && (new Set(ids).size === ids.length) && ids.every(id => /^[a-z0-9-]+$/.test(id)),
+    "its sections have distinct ids that links can use");
+  ok(registerManual({}) === false && registerManual(null) === false, "(a hub without the guide is left alone)");
+
+  // Every section's page is there (English), and every page is a section
+  const DIR = ROOT + "manual/en/";
+  const files = readdirSync(DIR).filter(f => f.endsWith(".html"));
+  const missingFiles = MANUAL_SECTIONS.filter(s => !files.includes(s.file)).map(s => s.file);
+  const orphans = files.filter(f => !MANUAL_SECTIONS.some(s => s.file === f));
+  ok(!missingFiles.length && !orphans.length, `every section's page is in manual/en, and every page there is a section${missingFiles.length ? `; missing ${missingFiles.join(", ")}` : ""}${orphans.length ? `; not registered ${orphans.join(", ")}` : ""}`);
+  const noTitle = MANUAL_SECTIONS.filter(s => (typeof LANG[s.title] !== "string") || !LANG[s.title].trim()).map(s => s.title);
+  ok(!noTitle.length && (typeof LANG["KPE.Manual.Title"] === "string"), `every section title (and the chapter's) is in lang/en.json${noTitle.length ? `: missing ${noTitle.join(", ")}` : ""}`);
+
+  // Pages are well-formed fragments: balanced tags, escaped ampersands, no scripts, no page-level headings
+  const VOID = new Set(["br", "hr", "img", "input", "wbr", "col"]);
+  const pages = MANUAL_SECTIONS.filter(s => files.includes(s.file)).map(s => ({s, html: readFileSync(DIR + s.file, "utf8")}));
+  const badForm = [];
+  for ( const {s, html} of pages ) {
+    const stack = [];
+    let bad = null;
+    for ( const m of html.replace(/<!--[\s\S]*?-->/g, "").matchAll(/<(\/?)([a-zA-Z][a-zA-Z0-9]*)\b[^<>]*?(\/?)>/g) ) {
+      const [, close, rawName, self] = m;
+      const name = rawName.toLowerCase();
+      if ( VOID.has(name) || self ) continue;
+      if ( !close ) stack.push(name);
+      else if ( stack.pop() !== name ) {
+        bad = `</${name}> out of place`;
+        break;
+      }
+    }
+    if ( !bad && stack.length ) bad = `<${stack.at(-1)}> never closed`;
+    if ( !bad && /&(?![a-zA-Z]+;|#\d+;)/.test(html) ) bad = "a bare &";
+    if ( !bad && /<\s*(script|style|iframe|h1|h2)\b|\son[a-z]+\s*=/i.test(html) ) bad = "a script, a style, or a page heading";
+    if ( !bad && (html.replace(/<[^>]*>/g, "").trim().length < 400) ) bad = "too short to help";
+    if ( bad ) badForm.push(`${s.file}: ${bad}`);
+  }
+  ok(!badForm.length, `the guide's pages are well-formed HTML fragments with something to say${badForm.length ? `: ${badForm.join("; ")}` : ""}`);
+
+  // Every link goes somewhere: this chapter's sections, the hub's, or (whole chapters) the animator's and the patrol's
+  const hubSections = new Set(Manual.chapter(HUB)?.sections.map(s => s.id) ?? []);
+  const HUB_FIXED = ["start", "controls", "undo", "permissions", "launcher", "settings", "trouble"];
+  ok(HUB_FIXED.every(id => hubSections.has(id)), "(the hub's sections this chapter links to are there)");
+  const CHAPTERS_ONLY = new Set(["kostis-actual-animator", "kostis-auto-patrol"]);
+  const deadLinks = [];
+  let links = 0;
+  for ( const {s, html} of pages ) {
+    for ( const m of html.matchAll(/<a\b[^>]*\bdata-manual="([^"]*)"[^>]*>/g) ) {
+      links++;
+      const [module, section, ...rest] = m[1].split("#");
+      const fine = !rest.length && ((module === MOD) ? ids.includes(section)
+        : (module === HUB) ? hubSections.has(section)
+          : CHAPTERS_ONLY.has(module) && (section === undefined));
+      if ( !fine ) deadLinks.push(`${s.file} → ${m[1]}`);
+    }
+    for ( const m of html.matchAll(/<a\b(?![^>]*\bdata-manual=)[^>]*>/g) ) deadLinks.push(`${s.file}: ${m[0]} (not a guide link)`);
+  }
+  ok(links > 40 && !deadLinks.length, `every link in the guide's pages points at a section that exists (${links} links)${deadLinks.length ? `: ${deadLinks.join(", ")}` : ""}`);
+
+  // Every map tool opens its own section (the ? in its guide)
+  const {Registry} = await import(pathToFileURL(MODS + "kostis-flying-paths/scripts/registry.js").href);
+  const tools = [...Registry.tools.values()].filter(t => t.submodule === MOD);
+  const noManual = tools.filter(t => (t.manual?.module !== MOD) || !ids.includes(t.manual?.section)).map(t => t.name);
+  ok(tools.length >= 8 && !noManual.length, `every tool the module registers points at its section of the guide (${tools.length} tools)${noManual.length ? `: not ${noManual.join(", ")}` : ""}`);
+  ok(Registry.tools.get("kpeCast").manual.section === "effects" && Registry.tools.get("kpeMold").manual.section === "shaping"
+    && Registry.tools.get("kpeCollision").manual.section === "collision" && Registry.tools.get("kpeWallShape").manual.section === "walls-draw",
+    "(the Cast tool at Effects and casting, Mold at Molding, Collision at Collision, Draw walls at Drawing walls)");
+
+  // The window's Help panel: Open the guide, at the view's section
+  const {VIEW_ACTIONS} = await imp("window-ui.js");
+  const views = Handlebars.compile(readFileSync(ROOT + "templates/views.hbs", "utf8"));
+  const opened = [];
+  const realOpen = kfp.manual.open;
+  kfp.manual.open = options => { opened.push(options); return null; };
+  try {
+    for ( const view of ["library", "scene", "walls"] ) {
+      const html = views({views: [], view, helpOpen: true, helpGuide: true});
+      const m = html.match(/<button[^>]*data-action="openGuide"[^>]*data-view="([^"]*)"[^>]*>([\s\S]*?)<\/button>/);
+      if ( m ) VIEW_ACTIONS.openGuide.call({}, {}, {dataset: {view: m[1]}});
+      ok(m && /Open the guide/.test(m[2]), `the ${view} view's Help panel has an Open the guide button`);
+    }
+    ok(opened.length === 3 && opened.every(o => o.module === MOD)
+      && opened.map(o => o.section).join() === "studio,scene,walls" && Object.values(VIEW_SECTIONS).every(id => ids.includes(id)),
+      `it opens the guide at the page of that view: Studio, Scene particles, Effect walls (${opened.map(o => o.section).join(", ")})`);
+    ok(!/openGuide/.test(views({views: [], view: "scene", helpOpen: true, helpGuide: false})) && !/openGuide/.test(views({views: [], view: "scene", helpOpen: false, helpGuide: true})),
+      "(no button with a hub that has no guide, nor while the Help panel is closed)");
+    opened.length = 0;
+    openGuide("no-such-section");
+    ok(opened[0]?.section === "start", "(an unknown section opens the chapter's first page)");
+  } finally {
+    kfp.manual.open = realOpen;
+  }
+  const {ParticleStudio} = await imp("studio.js");
+  const st = new ParticleStudio();
+  st.render = function() { this.rendered = true; return this; };
+  ok((await st._prepareContext({})).helpGuide === true && hasGuide(), "the views know the hub has the guide (helpGuide)");
+
+  // The Walls controls' cards point at the guide too
+  const {addWallControls} = await imp("wall-tools.js");
+  const controls = {walls: {tools: {}}};
+  addWallControls(controls);
+  const cards = ["kpeWallPaint", "kpeWallApply", "kpeWallUnapply", "kpeWallManager"].map(n => controls.walls.tools[n]?.toolclip);
+  ok(cards.every(c => c?.items?.some(i => (i.heading === LANG["KPE.Manual.ClipHeading"]) && /Effects on walls/.test(i.content))),
+    "the Walls controls' hover cards say where the guide explains them (Effects on walls)");
+}
+
 /* ---------------- Translations ---------------- */
 {
   const read = dir => readdirSync(ROOT + dir).map(f => ({f: `${dir}/${f}`, text: readFileSync(`${ROOT}${dir}/${f}`, "utf8")}));

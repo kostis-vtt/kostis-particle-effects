@@ -22,6 +22,7 @@ import {saveCollision} from "./collision-tool.js";
 import {PLAYER_COLLISION, isPlayerOwned, overPlayerLimits} from "./obstacles.js";
 import {lineSegments, normalizeCollision} from "./collision.js";
 import {LOOK_GROUPS, VIEW_ACTIONS, WindowView, closeForMapWork, fmt, help, registerView, selectOptions, viewsContext} from "./window-ui.js";
+import {hasGuide} from "./manual.js";
 import {loc, localized} from "./i18n.js";
 
 /** Token fields each setting changes (for undo). */
@@ -295,7 +296,7 @@ export class ParticleManager extends WindowView(HandlebarsApplicationMixin(Appli
   /** @override */
   async _prepareContext(_options) {
     const scene = this.scene;
-    const ctx = {view: "scene", views: viewsContext("scene"), helpOpen: help.open,
+    const ctx = {view: "scene", views: viewsContext("scene"), helpOpen: help.open, helpGuide: hasGuide(),
       scene: !!scene, filters: [], rows: [], isGM: game.user.isGM, animator: !!kaa(),
       undo: game.modules.get(HUB_ID)?.api?.history?.peek()?.label ?? null};
     if ( !scene ) return ctx;

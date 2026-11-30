@@ -6,6 +6,7 @@
 import {HUB_ID} from "./const.js";
 import {selectedTokens} from "./selection.js";
 import {localized} from "./i18n.js";
+import {VIEW_SECTIONS, openGuide} from "./manual.js";
 
 /* -------------------------------------------- */
 /*  Out of the way while you work on the map    */
@@ -159,6 +160,10 @@ export const VIEW_ACTIONS = {
   },
   openHistory() {
     game.modules.get(HUB_ID)?.api?.openHistory?.();
+  },
+  /** The Help panel's "Open the guide": the family's guide, at the section for this view. */
+  openGuide(_event, target) {
+    openGuide(VIEW_SECTIONS[target?.dataset?.view] ?? VIEW_SECTIONS.library);
   },
   async undo() {
     await game.modules.get(HUB_ID)?.api?.history?.undo();

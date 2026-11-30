@@ -1,6 +1,7 @@
 // Tools in the shared "Kostis's Flying Paths" scene controls: one button for the Particle Effects window, then the
 // tools that make things (place, cast, emitters, walls) and the ones that change them (mold, collision). Each has a
-// guide (what every click does, with buttons for everything) shown while it is in use, and as its hover card.
+// guide (what every click does, with buttons for everything) shown while it is in use, and as its hover card, and a
+// section of the family's guide (`manual`: the ? in the tool's guide opens it).
 
 import {FLAG_EMITTERS, HUB_ID, MODULE_ID} from "./const.js";
 import {State} from "./state.js";
@@ -13,6 +14,7 @@ import {selectTokens, selectedTokens, tokenAt} from "./selection.js";
 import {reopenAfterMapWork} from "./window-ui.js";
 import {PERM, can, canAny} from "./perms.js";
 import {loc} from "./i18n.js";
+import {manualRef} from "./manual.js";
 
 const api = () => game.modules.get(MODULE_ID).api;
 const refreshGuide = () => game.modules.get(HUB_ID)?.api?.guide?.refresh?.();
@@ -79,7 +81,7 @@ export function registerTools(kfp) {
   }});
 
   kfp.registerTool({
-    name: "kpeWindow", submodule: MODULE_ID, order: 10, button: true,
+    name: "kpeWindow", submodule: MODULE_ID, manual: manualRef("window"), order: 10, button: true,
     title: "KPE.Tools.Window", icon: "fa-solid fa-wand-sparkles",
     visible: () => canAny(),
     help: () => ({
@@ -91,7 +93,7 @@ export function registerTools(kfp) {
 
   // Making things
   mapTool({
-    name: "kpePlace", submodule: MODULE_ID, order: 11,
+    name: "kpePlace", submodule: MODULE_ID, manual: manualRef("particles"), order: 11,
     title: "KPE.Tools.Place", icon: "fa-solid fa-circle-nodes",
     visible: () => can(game.user, PERM.place),
     help: () => ({
@@ -116,7 +118,7 @@ export function registerTools(kfp) {
     }
   });
   mapTool({
-    name: "kpeCast", submodule: MODULE_ID, order: 12,
+    name: "kpeCast", submodule: MODULE_ID, manual: manualRef("effects"), order: 12,
     title: "KPE.Tools.Cast", icon: "fa-solid fa-wand-magic-sparkles",
     visible: () => can(game.user, PERM.cast),
     help: () => {
@@ -175,7 +177,7 @@ export function registerTools(kfp) {
     }
   });
   mapTool({
-    name: "kpeEmitter", submodule: MODULE_ID, order: 13,
+    name: "kpeEmitter", submodule: MODULE_ID, manual: manualRef("emitters"), order: 13,
     title: "KPE.Tools.Emitter", icon: "fa-solid fa-fire-flame-curved",
     visible: () => game.user.isGM,
     help: () => {
@@ -219,7 +221,7 @@ export function registerTools(kfp) {
     }
   });
   mapTool({
-    name: "kpeWallShape", submodule: MODULE_ID, order: 14,
+    name: "kpeWallShape", submodule: MODULE_ID, manual: manualRef("walls-draw"), order: 14,
     title: "KPE.Tools.WallShape", icon: "fa-solid fa-draw-polygon",
     visible: () => game.user.isGM,
     help: () => WallShapeTool.help(),
@@ -228,21 +230,21 @@ export function registerTools(kfp) {
 
   // Changing them
   mapTool({
-    name: "kpeMold", submodule: MODULE_ID, order: 15,
+    name: "kpeMold", submodule: MODULE_ID, manual: manualRef("shaping"), order: 15,
     title: "KPE.Tools.Mold", icon: "fa-solid fa-hand",
     visible: () => can(game.user, PERM.place),
     help: () => MoldTool.help(),
     canvas: MoldTool.handlers
   });
   mapTool({
-    name: "kpeCollision", submodule: MODULE_ID, order: 16,
+    name: "kpeCollision", submodule: MODULE_ID, manual: manualRef("collision"), order: 16,
     title: "KPE.Tools.Collision", icon: "fa-solid fa-person-walking-dashed-line-arrow-right",
     visible: () => can(game.user, PERM.place),
     help: () => CollisionTool.help(),
     canvas: CollisionTool.handlers
   });
   kfp.registerTool({
-    name: "kpeClear", submodule: MODULE_ID, order: 19, button: true,
+    name: "kpeClear", submodule: MODULE_ID, manual: manualRef("scene"), order: 19, button: true,
     title: "KPE.Tools.Clear", icon: "fa-solid fa-broom",
     visible: () => game.user.isGM,
     help: () => ({intro: loc("KPE.Guide.Clear.Intro")}),

@@ -269,6 +269,7 @@
 .kfp-app .kpe-help { padding: 8px 14px; border-bottom: 1px solid var(--kfp-line); max-height: 40%; overflow-y: auto; flex-shrink: 0; background: rgba(255, 255, 255, 0.03); }
 .kfp-app .kpe-help h4 { margin: 2px 0 6px; }
 .kfp-app .kpe-help ul { margin: 0; padding-left: 18px; display: flex; flex-direction: column; gap: 4px; }
+.kfp-app .kpe-help .kpe-help-guide { margin: 8px 0 2px; }
 .kpe-manager .kpm-row .kpm-row-check { flex: 0 0 auto; padding: 4px; color: var(--kfp-muted, #aaa); }
 .kpe-manager .kpm-row.active .kpm-row-check { color: var(--kfp-accent, #b46cff); }
 .kpe-studio .kpe-card[draggable="true"] { cursor: grab; }

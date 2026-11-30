@@ -10,6 +10,7 @@ import {Caster, Janitor} from "./caster.js";
 import {LiveTextures, bake, clearTextureCaches} from "./textures.js";
 import {ParticleStudio} from "./studio.js";
 import {registerTools} from "./tools.js";
+import {registerManual} from "./manual.js";
 import {State} from "./state.js";
 import {KINDS} from "./shader.js";
 import {ParticleManager} from "./manager.js";
@@ -294,6 +295,8 @@ Hooks.once("kostisFlyingPaths.register", kfp => {
     ])
   });
   registerTools(kfp);
+  // Its chapter of the family's guide (a hub without the guide has no register)
+  registerManual(kfp);
 
   // GM side of player requests: what the GM allows them (Permissions), on the scene the player is viewing, within limits
   registerPermissions(kfp);

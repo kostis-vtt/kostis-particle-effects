@@ -1,4 +1,4 @@
-{{!-- How each view of the Particle Effects window works. Context: view --}}
+{{!-- How each view of the Particle Effects window works, and the way to its page of the guide. Context: view, helpGuide --}}
 {{#if (eq view "library")}}
 <h4>{{localize "KPE.Help.Library.Title"}}</h4>
 <ul>
@@ -29,4 +29,7 @@
   <li>{{{localize "KPE.Help.Walls.Trail"}}}</li>
   <li>{{{localize "KPE.Help.Scene.Undo"}}}</li>
 </ul>
+{{/if}}
+{{#if helpGuide}}
+<p class="kpe-help-guide"><button type="button" class="kfp-btn kfp-small" data-action="openGuide" data-view="{{view}}" data-tooltip="{{localize "KPE.Manual.OpenGuideTip"}}"><i class="fa-solid fa-book-open" inert></i> {{localize "KPE.Manual.OpenGuide"}}</button></p>
 {{/if}}

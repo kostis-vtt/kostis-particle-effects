@@ -128,6 +128,9 @@ function untoggle() {
   }, 0);
 }
 
+/** Where the Walls controls' cards send you for more: the family's guide, at Effects on walls (a hub that has it). */
+const guideItem = () => (hub()?.manual ? [{heading: loc("KPE.Manual.ClipHeading"), content: esc(loc("KPE.Manual.WallsClip"))}] : []);
+
 /** Add this module's tools to Foundry's Walls controls (getSceneControlButtons). */
 export function addWallControls(controls) {
   const walls = controls?.walls;
@@ -138,7 +141,8 @@ export function addWallControls(controls) {
     toolclip: {heading: "KPE.Tools.WallPaint", items: [
       {paragraph: loc("KPE.WallTools.PaintClip")},
       {heading: loc("KPE.WallTools.PaintClipJoined"), content: esc(loc("KPE.WallTools.PaintClipJoinedText"))},
-      {heading: loc("KPE.WallTools.PaintClipOff"), content: esc(loc("KPE.WallTools.PaintClipOffText"))}
+      {heading: loc("KPE.WallTools.PaintClipOff"), content: esc(loc("KPE.WallTools.PaintClipOffText"))},
+      ...guideItem()
     ]},
     onChange: async (_event, active) => {
       if ( !active ) {
@@ -161,7 +165,8 @@ export function addWallControls(controls) {
     name: "kpeWallApply", order: 21, title: "KPE.Tools.WallApply", icon: "fa-solid fa-wand-magic-sparkles", button: true,
     toolclip: {heading: "KPE.Tools.WallApply", items: [
       {paragraph: loc("KPE.WallTools.ApplyClip")},
-      {heading: loc("KPE.WallTools.ApplyClipOr"), content: esc(loc("KPE.WallTools.ApplyClipOrText"))}
+      {heading: loc("KPE.WallTools.ApplyClipOr"), content: esc(loc("KPE.WallTools.ApplyClipOrText"))},
+      ...guideItem()
     ]},
     onChange: async () => {
       const docs = selectedWalls();
@@ -172,7 +177,7 @@ export function addWallControls(controls) {
   };
   walls.tools.kpeWallUnapply = {
     name: "kpeWallUnapply", order: 22, title: "KPE.Tools.WallUnapply", icon: "fa-solid fa-eraser", button: true,
-    toolclip: {heading: "KPE.Tools.WallUnapply", items: [{paragraph: loc("KPE.WallTools.UnapplyClip")}]},
+    toolclip: {heading: "KPE.Tools.WallUnapply", items: [{paragraph: loc("KPE.WallTools.UnapplyClip")}, ...guideItem()]},
     onChange: async () => {
       const docs = selectedWalls();
       if ( !docs.length ) return ui.notifications.warn("KPE.Warn.SelectWalls", {localize: true});
@@ -181,7 +186,7 @@ export function addWallControls(controls) {
   };
   walls.tools.kpeWallManager = {
     name: "kpeWallManager", order: 23, title: "KPE.Tools.Walls", icon: "fa-solid fa-road-barrier", button: true,
-    toolclip: {heading: "KPE.Tools.Walls", items: [{paragraph: loc("KPE.WallTools.ManagerClip")}]},
+    toolclip: {heading: "KPE.Tools.Walls", items: [{paragraph: loc("KPE.WallTools.ManagerClip")}, ...guideItem()]},
     onChange: () => game.modules.get(MODULE_ID).api.openWalls()
   };
 }

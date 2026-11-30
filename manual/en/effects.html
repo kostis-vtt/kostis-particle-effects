@@ -1,0 +1,42 @@
+<p>An effect is a one-click cast: its particles appear, fly along an animator template, trail sparks behind them, burst on impact and clean up after themselves. Built in: Magic missile, Fireball, Meteor, Orbiting orbs, Wisp guard, Blade storm, Orb strike, Spirit hammer, Chain lightning, Ice volley, Radiant nova, Open a portal and Summoning circle.</p>
+<h3>Casting from the Studio</h3>
+<ol>
+  <li>On the <strong>Effects</strong> tab, pick an effect.</li>
+  <li>Select the token that casts it.</li>
+  <li>Target who it hits (right-click them with the Cast tool, or <kbd>T</kbd> over them).</li>
+  <li>Press <strong>Cast</strong>.</li>
+</ol>
+<p>With nobody targeted yet, or for an effect that appears on a spot, <strong>Cast</strong> hands over to the Cast tool: right-click who it hits, then click.</p>
+<h3>The Cast tool</h3>
+<p>The <i class="fa-solid fa-wand-magic-sparkles"></i> <strong>Cast</strong> tool in the Kostis's Flying Paths controls casts the effect picked in the Studio. Its guide shows the effect, the caster and how many targets you have.</p>
+<table>
+  <tr><th>Mouse</th><th>Does</th></tr>
+  <tr><td>Click</td><td>casts it from the caster at your targets; an effect that appears on a spot appears where you click</td></tr>
+  <tr><td>Right-click a token</td><td>targets it; right-click it again to stop</td></tr>
+  <tr><td><strong>Pick the caster</strong> (button)</td><td>then click the token it comes from (one you control). A token you selected before switching to these controls is used too.</td></tr>
+</table>
+<p>The guide also has <strong>Clear targets</strong>, <strong>Choose another effect</strong> and <strong>Undo</strong>; for effects on a spot, the <strong>Snap to the middle of a square</strong> switch and a see-through preview at the effect's size. Each cast is one undo step.</p>
+<h3>An effect's settings</h3>
+<table>
+  <tr><th>Setting</th><th>What it does</th></tr>
+  <tr><td>Particle, Size, How many</td><td>What appears: a particle look, its size in squares (empty: the particle's own), and 1 to 12 of them. Several start in a small ring.</td></tr>
+  <tr><td>Where</td><td><em>At the caster</em>, <em>At each target</em>, or <em>Where I click</em>.</td></tr>
+  <tr><td>Animation</td><td>The animator template it flies along (homing missiles, orbits, lobbed fireballs…). None: the particles just appear. See <a data-manual="kostis-particle-effects#motion">Moving with the animator</a>.</td></tr>
+  <tr><td>Orbits</td><td>For orbit templates: <em>Circle the first target</em> or <em>Circle the caster</em>.</td></tr>
+  <tr><td>Speed ×</td><td>How fast it plays (0.1 to 5).</td></tr>
+  <tr><td>Trail</td><td>An emitter that follows each particle.</td></tr>
+  <tr><td>Impact</td><td>A burst played where each particle's animation ends.</td></tr>
+  <tr><td>Caster aura</td><td>A look drawn round the caster for as long as the cast lasts.</td></tr>
+  <tr><td>Controlled by</td><td>Who can move, change and remove its particles: whoever controls the caster, only the GM, or everyone.</td></tr>
+  <tr><td>Lasts</td><td><em>Until its animation ends</em>, <em>For a number of seconds</em> (Seconds), or <em>Until removed</em>. An effect with no animation stays until removed.</td></tr>
+</table>
+<h3>Cleaning up</h3>
+<p>The GM's client removes a cast's particles when its time is up, even if the GM reloaded mid-cast. In Scene particles, the <em>From casts</em> filter lists them; their Lifetime tab can keep one forever.</p>
+<h3>Other ways to cast</h3>
+<ul>
+  <li>Drag an effect card onto a token: it is cast from your selected token at that token (or at that spot, for effects on a spot).</li>
+  <li>Drag it onto the hotbar for a macro. See <a data-manual="kostis-particle-effects#drag">Dragging</a>.</li>
+  <li>In dnd5e, using an item plays its effect. See <a data-manual="kostis-particle-effects#dnd5e">dnd5e</a>.</li>
+  <li>From a macro: <code>KPE.cast("Fireball")</code>. See <a data-manual="kostis-particle-effects#api">For macro writers</a>.</li>
+</ul>
+<p>Players cast only from tokens they own, and only with the <em>Cast effects</em> permission. See <a data-manual="kostis-particle-effects#players">Players and permissions</a>.</p>

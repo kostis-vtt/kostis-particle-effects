@@ -1,0 +1,24 @@
+<p>Every look is drawn live on each player's graphics card. Most scenes never need any of this, but on a busy map or a slow machine these help.</p>
+<h3>On a slow machine (each player, for themselves)</h3>
+<ul>
+  <li>Lower <strong>Particle animation frame rate</strong>.</li>
+  <li>Set <strong>Particle texture quality</strong> to Low.</li>
+  <li>Turn off <strong>Show particle emitters</strong> (sparks, embers, trails, bursts).</li>
+  <li>Turn off <strong>Animate particles</strong> to show still images only.</li>
+</ul>
+<p>These are per-browser settings (see <a data-manual="kostis-particle-effects#settings">Settings</a>), so the GM's own screen can stay at full quality.</p>
+<h3>On a busy scene (the GM)</h3>
+<ul>
+  <li><strong>Collision lines</strong> are real walls, and every light and vision on the scene tests them. Draw only the parts that should stop things (the front of a shield, not a ring all round), and use few points.</li>
+  <li>A particle with collision lines moving along an animator path moves its walls about once a second, and each move makes every player's screen work its lights and vision out again. Keep that to a few particles at a time.</li>
+  <li>Many <strong>emitters</strong> at a high rate add up. Lower <em>Particles per second</em> and <em>Most at once</em> on the ones that play all the time.</li>
+  <li>Very <strong>big particles</strong> get sharper, bigger textures. A big dome is fine; dozens of them are not.</li>
+  <li>Clear what you no longer need: casts clean up after themselves, placed particles stay until removed. The <em>From casts</em> filter in Scene particles finds leftovers.</li>
+</ul>
+<h3>What the module already does for you</h3>
+<ul>
+  <li>Looks nobody sees, or off the screen, aren't redrawn, and use smaller textures when you zoom out.</li>
+  <li>Wall effects off the screen aren't drawn; previewing a change redraws only that wall.</li>
+  <li>Particles that look alike share their textures.</li>
+  <li>The window doesn't redraw for other players' targeting or moves, nor while you type in it.</li>
+</ul>

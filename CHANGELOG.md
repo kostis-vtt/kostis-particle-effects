@@ -2,6 +2,12 @@
 
 The module got its own repository at version 1.3.0; the entries before it are summaries.
 
+## 1.5.1
+
+- The guide: a searchable chapter in Kostis's Flying Paths' guide (the ? buttons). Every map tool's guide opens its
+  page, the window's Help panel has Open the guide (at the page for the view you are in), and the Walls controls' hover
+  cards say where to read more.
+
 ## 1.5.0
 
 - Effect walls work on Foundry's own walls, any kind (walls, doors, secret doors, windows, invisible walls): put an

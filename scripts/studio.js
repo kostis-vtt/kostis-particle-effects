@@ -25,6 +25,7 @@ import {dragData} from "./drop.js";
 import {Walls} from "./walls-api.js";
 import {MoldControls, outlineToolsContext} from "./outline-editor.js";
 import {LOOK_GROUPS, VIEW_ACTIONS, WindowView, closeForMapWork, fmt, help, registerView, selectOptions, viewsContext} from "./window-ui.js";
+import {hasGuide} from "./manual.js";
 import {PERM, can} from "./perms.js";
 import {chooseImport, downloadDesigns} from "./share.js";
 
@@ -223,7 +224,7 @@ export class ParticleStudio extends WindowView(HandlebarsApplicationMixin(Applic
       count: all.filter(x => (key === "mine" ? !x.builtin : (tab === "emitters" ? (x.builtin && ((key === "bursts") === !!x.oneShot)) : (x.builtin && x.category === key)))).length
     }));
     return {
-      view: "library", views: viewsContext("library"), helpOpen: help.open,
+      view: "library", views: viewsContext("library"), helpOpen: help.open, helpGuide: hasGuide(),
       dragHint: loc({particles: "KPE.Studio.DragHint.Particles", emitters: "KPE.Studio.DragHint.Emitters",
         effects: "KPE.Studio.DragHint.Effects", walls: "KPE.Studio.DragHint.Walls"}[tab]),
       tab, tabs: [

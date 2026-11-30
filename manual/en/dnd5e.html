@@ -1,0 +1,21 @@
+<p>On a dnd5e world, using an item (casting a spell, making an attack) plays its particle effect, from its owner's token on the scene at your targets.</p>
+<h3>Which effect an item plays</h3>
+<p>Open the item's sheet, <strong>Details</strong> tab. Near the bottom, <strong>Particle effect</strong> → <strong>When used, play</strong>:</p>
+<ul>
+  <li><strong>Automatic</strong> (the default): the effect with the same name as the item. A spell called <em>Fireball</em> plays <em>Fireball</em>; <em>Magic Missile</em> plays <em>Magic missile</em> (case doesn't matter). The list says which effect that is, or that none has this name.</li>
+  <li><strong>None</strong>: nothing, for this item.</li>
+  <li><strong>Any effect</strong> in the library, built-in or your own (marked ★).</li>
+</ul>
+<p>The field shows when you can edit the item. Your own effects can be named after your items to be picked up automatically.</p>
+<h3>Where it plays</h3>
+<ul>
+  <li>An effect that flies at targets flies from the item owner's token at the tokens you have targeted. With nobody targeted, nothing plays (and nothing warns: the item was used, the effect just had nothing to fly at).</li>
+  <li>An effect that appears on a spot appears on the area the item placed (a circle's middle; the middle of a cone, a line or a square). With no area placed, it appears on your first target, else on the caster.</li>
+</ul>
+<h3>Turning it off</h3>
+<ul>
+  <li>For one item: <strong>None</strong> in its sheet.</li>
+  <li>For the whole world: Configure Settings → Kostis's Particle Effects → <em>Play effects when items are used (dnd5e)</em>.</li>
+</ul>
+<p>Players need the <em>Cast effects</em> permission for their items to play effects (see <a data-manual="kostis-particle-effects#players">Players and permissions</a>). Effects that fly need <em>Kostis's Actual Animator</em>.</p>
+<p class="tip">Particles never take up space in dnd5e: creatures move into and through them, and they don't block creatures.</p>

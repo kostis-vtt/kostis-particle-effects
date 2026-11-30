@@ -1,0 +1,19 @@
+<p>Every card in the Studio can be dragged: onto the map to use it at once, or onto the hotbar for a macro. The window stays open while you drag.</p>
+<h3>Onto the map</h3>
+<table>
+  <tr><th>Card</th><th>Dropped</th></tr>
+  <tr><td>A particle</td><td>is placed where it lands. It follows the <em>Snap to the middle of a square</em> switch, like the Place tool (<kbd>Shift</kbd> for the opposite).</td></tr>
+  <tr><td>An emitter</td><td>is attached to the token it lands on. Landing on no token, a burst plays there, and any other emitter becomes a fixed emitter there (GM; players are asked to drop it on a token).</td></tr>
+  <tr><td>An effect</td><td>is cast from your selected token at the token it lands on. Landing on no token, it is cast at your targets. An effect that appears on a spot appears where it lands.</td></tr>
+  <tr><td>A wall style (GM)</td><td>goes onto the wall it lands on and every wall joined to it, so a whole room at once (a door on its own). Only walls on the level you are viewing count.</td></tr>
+</table>
+<p>A card you are editing is dragged as it is now, unsaved changes included. What a drop makes is undone like anything else, one step each.</p>
+<h3>Onto the hotbar</h3>
+<p>Drag a card onto a slot of the macro bar. The macro it makes:</p>
+<ul>
+  <li>for an <strong>effect</strong>: casts it from your selected token at your targets;</li>
+  <li>for a <strong>particle</strong> or an <strong>emitter</strong>: picks it and switches to its map tool (Place particles, or Place emitters);</li>
+  <li>for a <strong>wall style</strong>: starts drawing walls with it, point by point (GM).</li>
+</ul>
+<p>The macro finds the design by its id, so it keeps working when you change the design. Foundry may ask the GM to approve a macro a player makes.</p>
+<p>The macros call <code>KPE.cast(…)</code> and <code>KPE.use(…)</code>: see <a data-manual="kostis-particle-effects#api">For macro writers</a>.</p>

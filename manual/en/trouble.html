@@ -1,0 +1,62 @@
+<p>Common problems, and what to do. For the family as a whole, see also <a data-manual="kostis-flying-paths#trouble">When something doesn't work</a>.</p>
+<h3>"Kostis's Particle Effects needs the Kostis's Flying Paths module"</h3>
+<p>The hub is required. Enable <em>Kostis's Flying Paths</em> in Manage Modules (install it first if it isn't there).</p>
+<h3>The window went away</h3>
+<p>It closes while you work on the map. Press <strong>Done</strong> or <strong>Back to the window</strong> in the tool's guide at the bottom of the screen, or the <i class="fa-solid fa-wand-sparkles"></i> button in the Kostis's Flying Paths controls. It comes back as you left it. See <a data-manual="kostis-particle-effects#window">The window</a>.</p>
+<h3>A player's action does nothing</h3>
+<ul>
+  <li>A GM must be connected: the GM's client does what players ask.</li>
+  <li>Check the player's <a data-manual="kostis-particle-effects#players">permissions</a>. Players cast only from tokens they own, and only on the scene they are viewing.</li>
+</ul>
+<h3>"This effect flies at targets: target the tokens it should hit first"</h3>
+<p>Target them: with the Cast tool, right-click each token (right-click again to stop); or <kbd>T</kbd> over them. The Cast tool's guide counts your targets.</p>
+<h3>"Select the token that casts it first"</h3>
+<p>Click the caster on the map before casting, or press <strong>Pick the caster</strong> in the Cast tool's guide and click the token it comes from.</p>
+<h3>"This effect moves along an animator template: enable Kostis's Actual Animator"</h3>
+<p>Effects with an <strong>Animation</strong> need the animator. Enable it, or pick an effect without one (<em>Open a portal</em>, <em>Summoning circle</em>).</p>
+<h3>A particle doesn't move or swirl</h3>
+<p>Check <em>Animate particles</em> in your settings. Without this module active, particles show their still image.</p>
+<h3>No sparks, trails or bursts</h3>
+<ul>
+  <li>Check <em>Show particle emitters</em> in your settings.</li>
+  <li>Emitters pause while their token is hidden.</li>
+</ul>
+<h3>Players can't see a particle</h3>
+<ul>
+  <li>It may be hidden (the GM sees it faded): <strong>Hide / show</strong> in Scene particles.</li>
+  <li>It may be out of their sight. Set <strong>Players see it</strong> to <em>Always, even through walls and fog</em> in its Seen tab.</li>
+</ul>
+<h3>A particle covers tokens, or hides under them</h3>
+<p><strong>Drawn</strong> in its Seen tab: behind tokens, or in front of them.</p>
+<h3>Collision lines don't stop anything</h3>
+<ul>
+  <li>A hidden particle stops nothing.</li>
+  <li>The GM's client makes the walls: a GM must be connected.</li>
+  <li>Check what each line stops (Collision tab): movement, sight and light, or both.</li>
+  <li>Particles players control keep at most 4 lines of 32 points.</li>
+  <li>A ring lets sight in on purpose: players see into it, not through it. Use an open line to block sight outright.</li>
+</ul>
+<h3>An effect wall doesn't show for players</h3>
+<ul>
+  <li>It may be hidden from players (you see it faded): <strong>Show to players</strong> in the Effect walls view.</li>
+  <li>Changes made in the Effect walls view are yours until you press <strong>Apply</strong>.</li>
+  <li>On a scene with levels, it shows with the walls of the level being viewed.</li>
+</ul>
+<h3>There is a gap in a wall effect</h3>
+<p>An open door leaves a gap, on purpose. Close the door and it fills in.</p>
+<h3>"That shape is too small for walls"</h3>
+<p>Drag a bigger rectangle or circle: each side needs at least a quarter of a square.</p>
+<h3>Dropping an emitter on the map says to drop it on a token</h3>
+<p>Only the GM places fixed emitters on the map. Players attach emitters to their own tokens.</p>
+<h3>A dnd5e item plays nothing</h3>
+<ul>
+  <li>Its sheet (Details tab) may say <em>None</em>, or no effect has the item's name: pick one there.</li>
+  <li>An effect that flies at targets plays nothing with nobody targeted.</li>
+  <li><em>Play effects when items are used</em> may be off, or the player may lack <em>Cast effects</em>.</li>
+</ul>
+<h3>A hotbar macro doesn't run for a player</h3>
+<p>Foundry may ask the GM to approve a script macro a player makes.</p>
+<h3>"Couldn't set up the shared Particles actor"</h3>
+<p>Particles are linked to an actor named <strong>Particles</strong> so they can have owners. Check that a GM is connected and look at the console (F12) for the reason. See <a data-manual="kostis-particle-effects#control">Who controls particles</a>.</p>
+<h3>Images aren't saved</h3>
+<p>Particles' still images are saved where the hub keeps images. See <a data-manual="kostis-flying-paths#settings">Settings and storage</a>.</p>

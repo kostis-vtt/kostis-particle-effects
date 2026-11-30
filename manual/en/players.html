@@ -1,0 +1,26 @@
+<p>What players may do with particle effects is up to the GM. GMs may always do everything.</p>
+<h3>The four permissions</h3>
+<p>They are on Kostis's Flying Paths' <strong>Permissions</strong> page: Configure Settings → Kostis's Flying Paths → <em>Who may do what</em>, or the button in the launcher. For each one the GM picks who may (players, trusted players and up, assistant GMs and up, or only the GM) and can say yes or no for any one player. See <a data-manual="kostis-flying-paths#permissions">What players may do</a>.</p>
+<table>
+  <tr><th>Permission</th><th>What it allows</th><th>Default</th></tr>
+  <tr><td>Place particles</td><td>Place particles, and change their own: shape, collision lines, auras and emitters on their own tokens.</td><td>Players, while <em>Players can cast effects</em> is on</td></tr>
+  <tr><td>Cast effects</td><td>Cast effects with the Cast tool, from tokens they own (and when they use dnd5e items).</td><td>Players, while <em>Players can cast effects</em> is on</td></tr>
+  <tr><td>Save designs</td><td>Save their own looks, emitters, effects and wall styles to the studio's library, and delete their own.</td><td>Only the GM</td></tr>
+  <tr><td>Change built-ins and anyone's designs</td><td>Change the built-in designs (for this world) and other people's, and delete them.</td><td>Only the GM</td></tr>
+</table>
+<p>The world setting <em>Players can cast effects</em> (on by default) is the default for placing and casting until the GM says otherwise on the Permissions page.</p>
+<h3>What players see</h3>
+<ul>
+  <li>The window, and the tools and buttons, follow their permissions. A player who may do nothing here doesn't get the window at all.</li>
+  <li>Players don't see the Walls tab of the Studio or the Effect walls view: effects on walls are the GM's. The Place emitters, Draw walls with an effect and Clear tools are the GM's too.</li>
+  <li>In Scene particles they see only the particles they made or control.</li>
+  <li>They can remove, and undo removing, the particles they made or were given control of.</li>
+</ul>
+<h3>How it works, and the limits</h3>
+<p>Players can't write the world's scenes, so what they do is done by the GM's client: <strong>a GM must be connected</strong>. The GM's client checks the permission again for every request, works only on the scene the player is viewing, and keeps players' work within sensible limits:</p>
+<ul>
+  <li>Casts come only from tokens the player owns.</li>
+  <li>Sizes stay within bounds (particles up to 100 squares); a request can't hide a particle, give it a light of its own, or touch other modules' data.</li>
+  <li>A particle players control stops things with at most 4 collision lines of 32 points, within a share of 256 walls on the scene.</li>
+</ul>
+<p>Who controls a particle once it is on the map is a separate choice: see <a data-manual="kostis-particle-effects#control">Who controls particles</a>.</p>

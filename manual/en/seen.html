@@ -1,0 +1,21 @@
+<p>The <strong>Seen</strong> part of a particle (in the Studio) and the <strong>Seen</strong> tab (in Scene particles) say where it is drawn and who sees it.</p>
+<h3>Behind or in front of tokens</h3>
+<p><strong>Drawn</strong>: <em>Behind tokens</em> (the default) or <em>In front of tokens</em>.</p>
+<ul>
+  <li>Behind tokens, a particle is drawn above tiles and drawings but under other tokens: a creature standing in a rune circle stands on it.</li>
+  <li>In front of tokens, it covers them: a shield bubble over a creature, a storm cloud over a crowd.</li>
+</ul>
+<p>Scene particles also has <strong>Elevation</strong> and <strong>Opacity</strong>.</p>
+<h3>Who sees it</h3>
+<p><strong>Players see it</strong>:</p>
+<ul>
+  <li><em>When any part of it is in view</em> (the default): like a token, but not only by its middle. A big force field whose middle stands behind a wall still shows where you can see it.</li>
+  <li><em>Always, even through walls and fog</em>: drawn over walls and the fog of war, so players see all of it wherever they are. For a dome over a town, a beacon on a hill, a portal everyone should notice. A particle like this that you control is always shown to you.</li>
+</ul>
+<h3>Hidden</h3>
+<p>In Scene particles, <strong>Hidden</strong> (or the <strong>Hide / show</strong> button under its name) hides it from players: only the GM sees it, faded. A hidden particle:</p>
+<ul>
+  <li>stops nothing (its collision walls are switched off at once, and back on when you show it);</li>
+  <li>pauses the emitters it carries, so they never give it away.</li>
+</ul>
+<p>The same goes for any hidden token: its emitters pause and its auras aren't drawn. See <a data-manual="kostis-particle-effects#emitters">Emitters and auras</a>.</p>

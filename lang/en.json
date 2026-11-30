@@ -1063,6 +1063,37 @@
     },
     "Dialog": {
       "ClearScene": "Remove every particle token, aura and emitter from this scene?"
+    },
+    "Manual": {
+      "Title": "Kostis's Particle Effects",
+      "Start": "Getting started",
+      "Window": "The window",
+      "Studio": "The studio",
+      "Particles": "Particles and their looks",
+      "Shaping": "Molding a particle's shape",
+      "Collision": "Collision: what nothing passes through",
+      "Seen": "Drawing order and who sees it",
+      "Scene": "Scene particles",
+      "Control": "Who controls particles",
+      "Emitters": "Emitters and auras",
+      "Effects": "Effects and casting",
+      "Motion": "Moving with the animator",
+      "Walls": "Effects on walls",
+      "WallsDraw": "Drawing walls with an effect",
+      "WallsLook": "How a wall effect looks and appears",
+      "Seals": "Layers and seals",
+      "Drag": "Dragging onto the map and the hotbar",
+      "Sharing": "Sharing designs",
+      "Players": "Players and permissions",
+      "Dnd5e": "dnd5e: effects when items are used",
+      "Settings": "Settings",
+      "Performance": "Performance tips",
+      "Trouble": "When something doesn't work",
+      "Api": "For macro writers",
+      "OpenGuide": "Open the guide",
+      "OpenGuideTip": "This view's page in Kostis's Flying Paths' guide: every part of Particle Effects explained, and searchable",
+      "ClipHeading": "More in the guide",
+      "WallsClip": "Guide (the ? in the Kostis's Flying Paths controls) → Kostis's Particle Effects → Effects on walls"
     }
   }
 }

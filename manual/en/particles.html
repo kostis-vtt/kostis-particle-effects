@@ -1,0 +1,35 @@
+<p>A particle is a look that lives on the map as a <strong>real token</strong>. It can be targeted, damaged, moved by the animator and copied by the animator's kaleidoscope (the copies are real tokens too). Its look is alive: orbs swirl, flames flicker, runes turn, portals spin.</p>
+<p>The token stores a still image of the look (saved once, where the hub keeps images: see <a data-manual="kostis-flying-paths#settings">Settings and storage</a>). While this module is active, everyone sees the animated version instead.</p>
+<h3>Kinds</h3>
+<p>Orb, Spark / star, Mote, Flame / wisp, Crystal shard, Rune circle, Portal / vortex, Shield / bubble and Aura ring. Pick one in the <strong>Kind</strong> list of the Look part. The 48 built-in looks are sorted into Orbs, Sparks &amp; motes, Flames &amp; wisps, Crystals, Runes &amp; portals, Shields and Auras.</p>
+<h3>The look</h3>
+<ul>
+  <li><strong>Colours</strong>: four colour pickers, from the darkest to the brightest part of the look. The strips below them are ready-made palettes (arcane, fire, frost, void, nature, electric, holy, poison, water, blood, shadow, sun, ember, toxic, rose, gold, ghost, moon): click one to use it.</li>
+  <li><i class="fa-solid fa-dice"></i> <strong>New random pattern</strong>: the same look with a different pattern.</li>
+  <li><strong>Body</strong>: body size, points / sides.</li>
+  <li><strong>Pattern</strong>: pattern scale, detail, swirl distortion, veins / cells.</li>
+  <li><strong>Motion</strong>: flow speed, spin speed, pulse, pulse rate.</li>
+  <li><strong>Light</strong>: glow, core light, rim light, sparkle, opacity.</li>
+</ul>
+<h3>The token part</h3>
+<ul>
+  <li><strong>Size</strong> in squares, up to 100. Big particles get sharper textures.</li>
+  <li><strong>Keep upright</strong>: the image doesn't turn when the token turns.</li>
+  <li><strong>Light</strong>: radius, strength and animation (pulse, torch, flame, wave, fog, energy). A particle with a light lights the map in its own colours.</li>
+</ul>
+<p>Who controls a placed particle is set in Scene particles: see <a data-manual="kostis-particle-effects#control">Who controls particles</a>.</p>
+<h3>Placing particles</h3>
+<p>Pick a particle in the Studio, then:</p>
+<ul>
+  <li>drag its card onto the map, or</li>
+  <li>press <strong>Place on map</strong>, or pick the <i class="fa-solid fa-circle-nodes"></i> <strong>Place particles</strong> tool in the Kostis's Flying Paths controls, and click on the map. Each click places one; a see-through copy follows the pointer at the particle's real size.</li>
+</ul>
+<p>The tool's guide has <strong>Choose another particle</strong> and a switch, <strong>Snap to the middle of a square</strong>. <kbd>Shift</kbd>-click does the opposite of the switch for that click. Every particle placed is one undo step.</p>
+<h3>On the map</h3>
+<ul>
+  <li>Neighbouring particles get different variants, so a crowd never pulses in step.</li>
+  <li>Particles never take up space: creatures move into and through them freely (in dnd5e too).</li>
+  <li>They are drawn behind other tokens by default. See <a data-manual="kostis-particle-effects#seen">Drawing order and who sees it</a>.</li>
+  <li>Shape them (<a data-manual="kostis-particle-effects#shaping">Molding</a>) or let them stop movement and sight (<a data-manual="kostis-particle-effects#collision">Collision</a>).</li>
+</ul>
+<p>To change particles already on the map, use <a data-manual="kostis-particle-effects#scene">Scene particles</a>: its Look tab has the same settings, shown live on the map.</p>

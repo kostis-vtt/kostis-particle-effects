@@ -1,0 +1,27 @@
+<p>Particles are tokens, so <em>Kostis's Actual Animator</em> can move them like any other token: along curves, in orbits, homing in on targets, in kaleidoscope copies. This module uses it in three places. Without the animator, effects have no motion and the Motion tab asks you to enable it. See <a data-manual="kostis-actual-animator">the animator's chapter</a>.</p>
+<h3>Effects: animator templates</h3>
+<p>An effect's <strong>Animation</strong> is one of the animator's templates (its attacks included). The template decides how the particles move: missiles that home in on each target, orbs that circle the caster, a fireball lobbed in an arc, a hammer that flies out and back.</p>
+<ul>
+  <li>Templates that fly at targets need targets: the cast warns you when nobody is targeted.</li>
+  <li><strong>Orbits</strong> picks what an orbit circles: the first target, or the caster.</li>
+  <li><strong>Speed ×</strong> plays it faster or slower.</li>
+</ul>
+<h3>Shaping an effect's motion by hand (GM)</h3>
+<ol>
+  <li>Pick an effect that has an <strong>Animation</strong>, select a token on the map to shape it from, and press the <i class="fa-solid fa-bezier-curve"></i> curve button next to the Animation list.</li>
+  <li>The template opens on the map in the animator, at the selected token, and the window steps aside.</li>
+  <li>Reshape it with the animator's tools.</li>
+  <li>Keep it with the bookmark button <em>Save as a template</em> in the animator panel (or <em>Save to template</em> for one of your own). The effect then moves along it.</li>
+  <li>Open the Particle Effects window again and <strong>Save</strong> the effect to keep that.</li>
+</ol>
+<h3>Particles on the map: the Motion tab</h3>
+<p>In Scene particles, the <strong>Motion</strong> tab shows the animation a particle is running and how far along it is:</p>
+<ul>
+  <li><strong>Pause</strong> / <strong>Resume</strong>, <strong>Stop here</strong> (stop where it is), <strong>Stop &amp; return</strong> (go back to where it started), and <strong>Rate ×</strong>.</li>
+  <li><strong>Animator</strong> opens it in the animator.</li>
+  <li><strong>Play a template</strong>: pick any template and press <strong>Play</strong>. Attacks fly at the tokens you target; orbits circle the first one.</li>
+  <li><strong>Or one of this scene's animations</strong>: put the particle on an animation already on the scene.</li>
+</ul>
+<h3>Walls along a path</h3>
+<p>A wall effect can follow an animator path instead of walls, for example the route a token runs, and follow the token as a trail. See <a data-manual="kostis-particle-effects#walls-look">How a wall effect looks and appears</a>.</p>
+<p class="tip">Collision walls follow a particle while an animator path plays it, about once a second.</p>

@@ -1,0 +1,27 @@
+<p>A wall effect's settings are the same in the Studio's Walls tab (a wall style) and in the Effect walls view (an effect on the scene). There are 22 ready-made styles, all editable.</p>
+<h3>Look</h3>
+<ul>
+  <li><strong>Style</strong>: fire, chains, lightning, ice, thorns, runes, force field, shadow / smoke, water or beam.</li>
+  <li><strong>Colours</strong>, and the sliders: width (squares), pattern size, motion speed, intensity, glow, opacity.</li>
+  <li><strong>Pulse</strong> and <strong>pulse rate</strong>: the effect dims and swells back in time. <em>Pulsing ward</em> and <em>Pulsing runes</em> come built in.</li>
+  <li><strong>Layer</strong>: <em>under tokens</em>, or over them when unticked.</li>
+</ul>
+<h3>How it appears</h3>
+<table>
+  <tr><th>Appears</th><th>Settings</th></tr>
+  <tr><td>All at once</td><td>It is simply there.</td></tr>
+  <tr><td>Grow from start to end</td><td><strong>Starting</strong> from the path's start or end, <strong>Takes</strong> some seconds, then <strong>Afterwards</strong>: stay, start over, or fade away (<strong>Hold</strong> and <strong>Fade</strong> seconds).</td></tr>
+  <tr><td>Run along it like a train</td><td><strong>Train length</strong> and <strong>Speed</strong> in squares; <strong>At the end</strong>: keep going round, pass once and vanish, or stop at the end.</td></tr>
+  <tr><td>Follow a token</td><td>Only along an animator path: the effect follows the chosen <strong>Token</strong> as a <strong>Trail</strong> of so many squares. 0 lights the whole path behind the token and keeps it lit ("igniting" everything it has passed).</td></tr>
+</table>
+<p>The restart button in the Effect walls view starts a growing or running effect over.</p>
+<h3>Blocks</h3>
+<ul>
+  <li>On Foundry walls, what the effect stops is each wall's own setting (double-click a wall on the Walls layer).</li>
+  <li>A style's <strong>Blocks</strong> (nothing, movement, sight and light, or both) is what the walls drawn with it as a shape stop.</li>
+  <li>Along an animator path, the effect can make its own Foundry walls to block movement or sight. They are only made while the whole effect stands: with <em>All at once</em>, or after growing (and staying).</li>
+</ul>
+<h3>Particles</h3>
+<p><strong>Emitter</strong> and <strong>Amount</strong>: embers rising off a wall of fire, sparks off a lightning fence. Particles only come off the part that is showing. They follow the per-client <em>Show particle emitters</em> setting.</p>
+<h3>Along an animator path</h3>
+<p>With <em>Kostis's Actual Animator</em>, an effect can follow an animation's path instead of walls: in the Effect walls view, pick a path next to <strong>or along</strong> and press <strong>Add</strong>. Its buttons then reshape the path on the map, and make every point a sharp corner or a round curve. Removing it can keep the path, or remove both.</p>

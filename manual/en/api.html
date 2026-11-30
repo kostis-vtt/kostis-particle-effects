@@ -1,0 +1,45 @@
+<p>Everything the window does can be done from a macro, through <code>KPE</code> (also <code>game.modules.get("kostis-particle-effects").api</code>). Designs are named by id, by name, or given as data. Most calls that change the scene are one undo step each, like a click.</p>
+<h3>Particles, auras, emitters</h3>
+<pre><code>KPE.spawn("Arcane orb", {x: 1200, y: 800});          // a particle token (or an array of points)
+KPE.despawn();                                       // every particle on the scene (or the tokens given)
+KPE.attachAura(canvas.tokens.controlled, "Holy aura");
+KPE.removeAuras(canvas.tokens.controlled);
+KPE.addEmitter(canvas.tokens.controlled, "Rising embers");
+KPE.removeEmitters(canvas.tokens.controlled);
+KPE.placeEmitter({x: 900, y: 600}, "Smoke");         // a fixed emitter (GM)
+KPE.burst("Explosion", {x: 1200, y: 800});           // a one-off burst, for everyone
+KPE.clearScene({confirm: true});                     // every particle, aura and emitter</code></pre>
+<h3>Effects</h3>
+<pre><code>KPE.cast("Fireball");                                // from the selected token at your targets
+KPE.cast("Open a portal", {point: {x: 1500, y: 900}});
+KPE.cast("Magic missile", {caster: token, targets: [a, b]});</code></pre>
+<p>A cast returns <code>{cast, tokens}</code>, or <code>null</code> when it can't be made (it says why).</p>
+<h3>The window and the tools</h3>
+<pre><code>KPE.openWindow({view: "scene"});                     // library, scene or walls
+KPE.openStudio({tab: "effects"});
+KPE.openManager();
+KPE.openWalls();
+KPE.use("particles", "Frost orb");                   // pick it and switch to its map tool</code></pre>
+<h3>Effect walls (GM)</h3>
+<pre><code>KPE.walls.list();                                    // every effect wall on the scene
+KPE.walls.apply("Wall of fire", canvas.walls.controlled);
+KPE.walls.unapply(canvas.walls.controlled);
+await KPE.walls.update(id, {reveal: {mode: "grow", duration: 6, then: "stay"}, blocks: "move"});
+await KPE.walls.restart(id);                         // grow or run again from the start
+await KPE.walls.remove(id, {withWalls: true});
+KPE.walls.select(id);                                // select its walls on the Walls layer
+
+// Along animator paths (Kostis's Actual Animator)
+await KPE.walls.draw("Wall of fire", {tool: "freehand"});         // draw a new path on the map
+await KPE.walls.attach("Sealing chains", KAA.getAnimation("Room").id);
+await KPE.walls.remove(id, {withPath: true});</code></pre>
+<h3>The library</h3>
+<p><code>KPE.particles()</code>, <code>KPE.emitters()</code> and <code>KPE.effects()</code> list the designs; <code>KPE.library.get(type, ref)</code> finds one. <code>KPE.bake(look)</code> saves a look as an image file and returns its path.</p>
+<h3>Hook</h3>
+<p><code>kostis-particle-effects.cast</code> fires after a cast, with <code>{effect, cast, tokens, caster, targets}</code>.</p>
+<pre><code>Hooks.on("kostis-particle-effects.cast", ({effect, tokens}) =&gt; {
+  console.log(`${effect.name}: ${tokens.length} particle(s)`);
+});</code></pre>
+<h3>Opening this guide</h3>
+<pre><code>KFP.manual.open({module: "kostis-particle-effects", section: "effects"});</code></pre>
+<p>Players' calls go through the GM's client and follow their <a data-manual="kostis-particle-effects#players">permissions</a>.</p>

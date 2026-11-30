@@ -1,0 +1,26 @@
+<p>There are two ways to draw new walls that carry an effect (GM).</p>
+<h3>Draw walls with an effect (the shape tool)</h3>
+<p>The <i class="fa-solid fa-draw-polygon"></i> <strong>Draw walls with an effect</strong> tool in the Kostis's Flying Paths controls makes real Foundry walls for you, with the effect on them. Pick it in the controls and it asks which effect and which shape; or pick the effect in the Studio's Walls tab or the Effect walls view, choose how to draw it in the list next to <strong>Draw walls</strong>, and press <strong>Draw walls</strong>.</p>
+<table>
+  <tr><th>Shape</th><th>Mouse</th></tr>
+  <tr><td>Rectangle</td><td>Drag from corner to corner: a room of walls.</td></tr>
+  <tr><td>Circle / ellipse</td><td>Drag a box: a circle or an ellipse of walls in it.</td></tr>
+  <tr><td>Freehand</td><td>Drag along your stroke; end near the start to close it.</td></tr>
+  <tr><td>Point by point</td><td>Click to add each wall's end (each click draws the next wall from the last). Click the first point to close the walls into a room. A double-click or a right-click finishes them where they are.</td></tr>
+</table>
+<p>While drawing point by point, the guide has <strong>Finish here</strong>, <strong>Close into a room</strong> and <strong>Cancel</strong>. Otherwise it has <strong>Choose effect and shape</strong> (a right-click does the same).</p>
+<ul>
+  <li><strong>Snapping</strong>: corners and points jump to nearby wall ends, door edges and grid points (a ring shows where). Switch it off in the guide; <kbd>Shift</kbd> does the opposite for a moment. Freehand strokes don't snap.</li>
+  <li><strong>The new walls</strong> stop what the effect stops (a wall of force stops movement). Change their kind afterwards on the Walls layer: double-click a wall.</li>
+  <li>Each shape is one undo step, walls and effect together.</li>
+  <li>A shape too small for walls is refused with a message.</li>
+</ul>
+<h3>Paint an effect on the walls you draw (Foundry's wall tool)</h3>
+<ol>
+  <li>In Foundry's <strong>Walls</strong> controls, turn on <i class="fa-solid fa-fire-flame-curved"></i> <strong>Paint an effect on the walls you draw</strong> and pick an effect.</li>
+  <li>Foundry's wall tool is picked for you. Draw walls as usual, of any kind (walls, doors, windows, invisible walls): they get the effect.</li>
+  <li>Walls drawn end to end share one effect that flows round their corners. <kbd>Ctrl</kbd>-click chains them in Foundry; for the mouse alone, use the shape tool's <em>Point by point</em> instead.</li>
+  <li>Click the toggle again to stop painting.</li>
+</ol>
+<p>Choosing <em>Foundry's wall tool</em> in the Studio or the Effect walls view and pressing <strong>Draw walls</strong> turns painting on with that effect. Walls drawn with Foundry's own tool are undone by Foundry, as usual.</p>
+<p class="tip">Drawn walls can be changed like any others afterwards: drag their ends, make one a door. The effect follows, and an open door leaves a gap.</p>

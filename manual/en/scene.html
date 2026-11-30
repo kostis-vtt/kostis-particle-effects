@@ -1,0 +1,26 @@
+<p>The <strong>Scene particles</strong> view lists every particle on the scene, and every token wearing an aura or an emitter. Players see only the particles they made or control.</p>
+<p>Open it with its button at the top of the window, the launcher, the <i class="fa-solid fa-wand-sparkles"></i> button on a particle's Token HUD, or by double-clicking a particle on the map.</p>
+<h3>Picking</h3>
+<ul>
+  <li>Click a row to pick it alone. Tick the box on a row to add it to the selection, or take it out (<kbd>Ctrl</kbd>/<kbd>Shift</kbd>-click does the same). <strong>All</strong> and <strong>None</strong> pick everything listed, or nothing.</li>
+  <li>Picking in the list selects on the map, and selecting on the map picks in the list. Untick <strong>Select on the map too</strong> to keep them apart.</li>
+  <li>The search box and the filters narrow the list: <em>All</em>, <em>Particles</em>, <em>With auras or emitters</em>, <em>Animated</em>, <em>From casts</em>.</li>
+</ul>
+<p>With several picked, every change applies to all of them.</p>
+<h3>The tabs</h3>
+<table>
+  <tr><th>Tab</th><th>What it holds</th></tr>
+  <tr><td>Look</td><td>Every slider and colour of the Studio. Changes show on the map at once, for you only (<em>live on the map</em>). <strong>Apply</strong> makes them permanent for everyone; <strong>Revert</strong> forgets them. <strong>Start from</strong> any look in your library with <strong>Use</strong>, or <strong>Save</strong> the edited look to it. The light colour follows the look's colours when applied.</td></tr>
+  <tr><td>Shape</td><td>Its outline, drawn by hand on a big preview, its centre (<strong>Centre on its shape</strong>), <strong>Mold on the map</strong>, and for rune circles <strong>Make it a seal</strong>. See <a data-manual="kostis-particle-effects#shaping">Molding</a>.</td></tr>
+  <tr><td>Collision</td><td>Lines nothing passes through. See <a data-manual="kostis-particle-effects#collision">Collision</a>.</td></tr>
+  <tr><td>Seen</td><td>Behind or in front of tokens, elevation, opacity, who sees it, hidden. See <a data-manual="kostis-particle-effects#seen">Seen</a>.</td></tr>
+  <tr><td>Control</td><td>Who moves and changes it, and its side (disposition). See <a data-manual="kostis-particle-effects#control">Who controls particles</a>.</td></tr>
+  <tr><td>Token</td><td>Name, size (up to 100 squares), rotation, keep upright, and its light: radius, strength, colour, animation.</td></tr>
+  <tr><td>Auras &amp; emitters</td><td>Add, remove and adjust the auras (size, spin, under or over the token) and emitters it wears. See <a data-manual="kostis-particle-effects#emitters">Emitters and auras</a>.</td></tr>
+  <tr><td>Motion</td><td>The animator animation it is running. See <a data-manual="kostis-particle-effects#motion">Moving with the animator</a>.</td></tr>
+  <tr><td>Lifetime</td><td>Particles only: <strong>Disappear after</strong> some seconds (<strong>Set</strong>), or <strong>Keep forever</strong>. Particles from casts clean themselves up; placed ones stay.</td></tr>
+</table>
+<h3>The buttons under its name</h3>
+<p><strong>Select on the map</strong>, <strong>Show on the map</strong> (pans there), <strong>Duplicate</strong> (GM), <strong>Hide / show</strong> and <strong>Delete</strong>. Deleting removes particles; other tokens only lose their auras and emitters. Ctrl+Z, or <strong>Undo</strong>, brings them back.</p>
+<h3>Placing and clearing</h3>
+<p>For the GM, <strong>Place</strong> at the top starts the Place tool. The <i class="fa-solid fa-broom"></i> broom button there, and the <i class="fa-solid fa-broom"></i> <strong>Clear</strong> button in the Kostis's Flying Paths controls (GM), remove every particle, aura and emitter from the scene. It asks first, and it is one undo step.</p>
